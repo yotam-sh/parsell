@@ -35,3 +35,12 @@ work in parallel, so history must stay readable and `main` must stay deployable.
 
 - `git log` on `main` reads as a changelog of meaningful steps.
 - Agents must not push to `main` directly; the steward checks this.
+
+## Amendment (2026-12-03): who merges
+
+The first merge showed that the steward cannot act on owner approval: the owner speaks only
+to the lead, an approval relayed by another agent carries no authority, and GitHub does not
+let the owner approve pull requests opened from their own account. Therefore the **lead
+merges**, after recording on the pull request the reviewer's verdict and who signed off.
+The steward still owns branches, commits, pull requests, tags and the docs index.
+Details: [git workflow](../process/git-workflow.md).

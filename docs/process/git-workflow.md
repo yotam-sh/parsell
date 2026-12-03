@@ -45,6 +45,10 @@ label TASE prices honestly until a real-time source is licensed.
 - Must state: why, what changed, documentation updated, how it was verified.
 - Merged with **rebase merge** after reviewer approval and sign-off (owner for product-visible
   changes, lead for routine ones).
+- **The lead merges.** Before merging, the lead posts a comment on the pull request recording
+  the reviewer's verdict, who signed off and when, and any step the owner waived. This comment
+  is the approval record: every agent works through the owner's GitHub account, so GitHub's own
+  review approvals are not available.
 
 ## Releases
 
