@@ -70,6 +70,4 @@ Tracked here until they are decided and moved into an ADR.
 
 | Question | Proposed default | Status |
 |---|---|---|
-| How are tiles grouped on a mixed board? | Two views: by sector (market-cap sized) or equal (ungrouped) | Decided 2026-12-03, [ADR 0008](../decisions/0008-treemap-sizing-and-color.md) |
-| How do tiles look outside regular hours? | Dimmed fill; sunrise, sunset and moon icons for pre-market, post-market and overnight | Decided 2026-12-03, [ADR 0008](../decisions/0008-treemap-sizing-and-color.md) |
 | Which stocks make up the guest example board? | Large US names plus well-known Tel Aviv stocks, about 20 | To decide in milestone M3 |
