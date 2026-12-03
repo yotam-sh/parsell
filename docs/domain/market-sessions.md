@@ -1,0 +1,90 @@
+# Market sessions and data freshness
+
+Last updated: 2026-12-03. Owner of this document: market-data engineer.
+
+This note defines how Parsell models *when* a price was set and *how fresh* it is. Every
+quote shown in the UI carries both ([ADR 0003](../decisions/0003-market-data-provider-adapters.md)).
+
+## Sessions
+
+`TradingSession` has five values: `PRE_MARKET`, `REGULAR`, `POST_MARKET`, `OVERNIGHT`, `CLOSED`.
+
+### United States (NYSE `XNYS`, Nasdaq `XNAS`, NYSE Arca `ARCX`, and others), New York time
+
+| Session | Hours (America/New_York) | Notes |
+|---|---|---|
+| Overnight | 20:00 to 04:00, starting Sunday to Thursday evenings | Traded on Blue Ocean ATS (BOATS). A session that starts on the evening of day D belongs to trading day D+1. |
+| Pre-market | 04:00 to 09:30 | |
+| Regular | 09:30 to 16:00 | Early close at 13:00 on some days (for example the day after Thanksgiving, Christmas Eve) |
+| Post-market | 16:00 to 20:00 | |
+| Closed | Weekends from Friday 20:00 to Sunday 20:00, and exchange holidays | |
+
+Exchanges have announced longer trading days (Nasdaq and NYSE Arca plans toward near-24-hour
+trading). Whether any of these are live is to be verified in milestone M1. The calendar is
+therefore **data-driven**: sessions and holidays are configuration plus a maintained calendar
+library, never constants scattered through code.
+
+### Tel Aviv Stock Exchange (`XTAE`), Israel time
+
+Since **5 January 2026** TASE trades **Monday to Friday** (previously Sunday to Thursday).
+Calendars or libraries that still assume Sunday to Thursday are wrong.
+
+| Day | Opening auction | Continuous trading | Closing auction | Source |
+|---|---|---|---|---|
+| Monday to Thursday | about 09:59 | to about 17:14 | about 17:24 | [TASE hours](https://www.tase.co.il/en/content/knowledge_center/trading_vacation_schedule) |
+| Friday | about 09:59 | to about 13:34 | about 13:44, trading ends 13:50 | same |
+
+Exact phase times differ slightly between stock groups and change with exchange notices; the
+calendar takes them from the source, not from this table. Parsell treats the whole span from
+the opening auction to the end of the closing auction as `REGULAR`. TASE has no retail
+pre-market or post-market session for Parsell's purposes. Jewish holidays close the exchange.
+
+## Freshness
+
+`Freshness` states how old a price is **by design** of its source:
+
+| Value | Meaning | Example |
+|---|---|---|
+| `REAL_TIME` | Price as soon as the venue publishes it (`delay_minutes = 0`) | US quotes from a real-time feed |
+| `DELAYED` | Deliberately delayed by the source (`delay_minutes = N`) | TASE quotes delayed 15 to 20 minutes |
+| `END_OF_DAY` | Only the official close is available | Exchanges a provider covers end-of-day only |
+
+**Staleness is different from freshness.** A real-time quote can be stale because the stock
+is thinly traded or a provider is failing. The UI computes staleness from `priced_at`: during
+an active session, a price older than the expected refresh interval (plus the source's
+designed delay) is shown as stale. Users must be able to tell "delayed by design",
+"stale right now" and "market closed" apart at a glance.
+
+## Change % and its baseline
+
+Tile color is the percentage change from a baseline close to the latest price.
+
+**Proposed definition (owner to confirm):** the baseline is the **most recent completed
+regular-session close** before the latest price.
+
+| When | Latest price from | Baseline | What the color shows |
+|---|---|---|---|
+| Regular session, day D | Regular | Close of D-1 | The day's move, as on finviz |
+| Post-market, day D | Post-market | Close of D | The after-hours reaction only (earnings releases stand out) |
+| Overnight, evening of D | Overnight | Close of D | Continues the after-hours move |
+| Pre-market, day D+1 | Pre-market | Close of D | The move since yesterday's close |
+| Market closed (weekend) | Last regular close | The close before it | The last session's move |
+
+Why this definition: extended-hours sessions are where earnings and news reactions happen,
+and they are invisible if the after-hours move is blended into the day's move. The cost is one
+visible reset at 16:00 New York time, when the baseline becomes the day's close. The day's
+regular-session change remains available in the tooltip. The alternative (baseline = close
+before the current *trading day*, so post-market shows day move plus after-hours) avoids the
+16:00 reset but resets at 20:00 instead and hides after-hours reactions.
+
+TASE has no extended sessions, so its baseline is always the previous trading day's close.
+
+## Identifiers and currencies
+
+- Instruments are identified as `MIC:TICKER`, for example `XNAS:AAPL`, `XNYS:IBM`,
+  `XTAE:TEVA`. Adapters translate vendor formats (`TEVA.TA`, `TEVA:TASE`) at the boundary.
+- **TASE prices are quoted in agorot** (ILA, hundredths of a shekel) by many sources, and in
+  shekels (ILS) by others. Adapters normalize every price to major currency units (ILS) and
+  set `currency_code`; nothing downstream divides by 100.
+- Market caps are converted to USD with a daily exchange rate for treemap sizing only;
+  prices are always displayed in their own currency.
