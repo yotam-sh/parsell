@@ -1,0 +1,70 @@
+[project]
+name = "parsell"
+version = "0.1.0"
+description = "Backend for Parsell, a view-only live stock treemap."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.14"
+dependencies = [
+    "anyio>=4.6",
+    "fastapi>=0.120",
+    "httpx2>=2.17",
+    "pydantic>=2.12",
+    "pydantic-settings>=2.11",
+    # Plain uvicorn plus an explicit WebSocket library, instead of uvicorn[standard]:
+    # fewer native extensions to compile, and the speed difference is irrelevant at
+    # Parsell's scale (ADR 0004).
+    "uvicorn>=0.38",
+    "websockets>=15",
+]
+
+[project.scripts]
+parsell = "parsell.cli:main"
+
+[dependency-groups]
+dev = [
+    "pyright>=1.1.405",
+    "pytest>=8.4",
+    "pytest-timeout>=2.4",
+    "ruff>=0.14",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # import sorting
+    "B",        # bugbear: likely bugs
+    "UP",       # modern syntax
+    "N",        # naming conventions
+    "SIM",      # simplifications
+    "C4",       # comprehensions
+    "RUF",      # ruff-specific
+    "ASYNC",    # async pitfalls
+    "PT",       # pytest style
+]
+
+[tool.pyright]
+include = ["src", "tests"]
+pythonVersion = "3.14"
+typeCheckingMode = "standard"
+# Application code is held to strict typing; tests use standard mode because
+# test-client JSON payloads are untyped by nature.
+strict = ["src"]
+venvPath = "."
+venv = ".venv"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+# A hung WebSocket test (for example, an update that never arrives) fails fast instead of
+# blocking a run indefinitely.
+timeout = 30
