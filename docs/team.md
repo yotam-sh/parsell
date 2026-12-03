@@ -31,8 +31,8 @@ judgment is independent.
    that the change follows the ADRs. Findings go back to the builder.
 4. **Integrate.** The steward curates commits, opens the pull request with the template, and
    confirms the docs index is complete.
-5. **Approve and merge.** The owner or the lead signs off, posts the approval record, and the
-   lead rebase-merges; who signs off what, and what the record contains, are defined in the
+5. **Approve and merge.** The owner or the lead signs off; the lead then posts the approval
+   record and rebase-merges. Who signs off what, and what the record contains, are defined in the
    [git workflow](process/git-workflow.md#pull-requests). The lead merges, not the steward,
    because the owner's approvals reach the lead directly and GitHub does not let the owner
    approve pull requests opened from their own account.
