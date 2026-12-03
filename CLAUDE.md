@@ -1,0 +1,51 @@
+# CLAUDE.md: map for agents working on Parsell
+
+Read this first, then the documents it points to for the area you are touching.
+
+## What Parsell is
+
+A view-only web app that renders a live stock treemap. The homepage is the treemap for
+guests and members. Members sign in with a passkey and keep maps at `/<username>`.
+Full definition: [docs/product/vision-and-scope.md](docs/product/vision-and-scope.md).
+
+## Working rules (set by the project owner, non-negotiable)
+
+1. **Reason before acting.** Every non-trivial decision states its reasoning. Decisions
+   that shape architecture, data, security or product get an ADR in `docs/decisions/`.
+2. **Partners, not order-takers.** Push back when something hurts quality or usability.
+   Raise risks and trade-offs plainly.
+3. **Ask** the owner when a decision is genuinely theirs (product, budget, taste).
+   Engineering defaults with a clear best answer: decide, record, move on.
+4. **Readable code.** Names describe role and action (`fetch_quotes_for_watched_symbols`,
+   not `get_data`). No unexplained abbreviations. Comments explain *why*, not *what*.
+5. **Meaningful git history.** No single-line commits; every commit has a body explaining
+   intent. All work on a branch off `main`. See [docs/process/git-workflow.md](docs/process/git-workflow.md).
+6. **Documentation and indexing.** Every document is reachable from
+   [docs/README.md](docs/README.md). A change that alters behavior updates its docs in the
+   same pull request. See [docs/process/documentation.md](docs/process/documentation.md).
+
+## Repository layout
+
+| Path | Holds | Owner |
+|---|---|---|
+| `backend/` | FastAPI app, data-provider adapters, auth, storage (planned) | market-data engineer (data), lead (rest) |
+| `frontend/` | Svelte 5 + TypeScript single-page app, treemap (planned) | frontend engineer |
+| `deploy/` | Dockerfile, compose file, Cloudflare Tunnel notes (planned) | lead |
+| `docs/` | Index, ADRs, domain notes, research, process | repo and docs steward keeps the index |
+| `.claude/agents/` | Agent definitions for the squad | lead |
+| `cook/` | Local visual-quality loop state; **gitignored, never publish** | frontend engineer |
+
+## Before you change anything
+
+1. Read the ADRs listed for your area in [docs/decisions/README.md](docs/decisions/README.md).
+2. Work on a branch named per the git workflow.
+3. If your change contradicts an accepted ADR, stop and propose a superseding ADR instead.
+
+## Hard constraints
+
+- Market-data API keys stay on the server. The browser never calls a data vendor.
+- Every quote carries its `session` and `freshness`; the UI must show them. Never present
+  delayed or end-of-day data as live. See [docs/domain/market-sessions.md](docs/domain/market-sessions.md).
+- Instruments are identified as `MIC:TICKER` (for example `XNAS:AAPL`, `XTAE:TEVA`),
+  never by vendor-specific suffixes outside an adapter.
+- Third-party reference images in `cook/` are never committed or published.
