@@ -1,0 +1,241 @@
+# 0012. Free-tier source matrix: Finnhub for US, Yahoo only where nothing else exists, Bank of Israel for FX
+
+- Status: Proposed (awaiting the owner; four items under "Owner decisions" are theirs)
+- Date: 2026-12-03
+- Deciders: owner, lead, market-data engineer
+
+## Context
+
+[ADR 0003](0003-market-data-provider-adapters.md) put every data source behind an adapter and
+left the concrete source per need, exchange and session to the M1 spike.
+[ADR 0008](0008-treemap-sizing-and-color.md) needs market cap, one sector taxonomy across
+exchanges and a daily USD rate. [ADR 0002](0002-product-scope.md) launches privately on free
+sources and accepts the licensing risk of showing their prices to invited members and guests.
+
+The spike evaluated the six candidates named in ADR 0003, plus the Bank of Israel for
+exchange rates, on Thursday 2026-12-03 (US pre-market, the first 25 minutes of the US regular
+session, and TASE continuous trading from 16:06 to 16:55 Israel time). Full results, method and
+sources: [free-source evaluation](../research/2026-12-free-source-evaluation.md). The facts
+that decide this record:
+
+1. **Only Finnhub's free WebSocket gave live US prices in pre-market.** Its trades arrived
+   within a second of their own timestamps. Finnhub's REST `/quote` and Twelve Data Basic
+   both kept returning the previous day's 16:00 close throughout pre-market (Twelve Data
+   even with `prepost=true`). Tiingo's free IEX prices were 1 to 31 minutes old (median by
+   symbol) for liquid names. In the regular session all three were fresh: stream trade lag
+   about 0.2 s, Tiingo about 2 s, Finnhub `/quote` about 20 s (worst 32 s), agreeing within
+   a few basis points. In post-market (one 15-minute pass on a quiet evening) only Yahoo's
+   price moved: Finnhub `/quote`, Twelve Data and Tiingo held the 16:00 close, and the free
+   stream delivered 5 trades across 7 symbols in 12 minutes.
+2. **The free stream is partial.** In 17 minutes of pre-market it delivered 228 NVDA trades
+   but 24 AAPL, 3 SPY and none for TEVA or two thinly traded stocks. It includes IEX's trades
+   (timestamps and prices matched Tiingo's IEX feed to the millisecond) plus some other
+   venues; Finnhub does not document which.
+3. **Nothing free covers the overnight session.** Pyth, the kickoff's candidate, now requires
+   an API key that comes only with paid plans (from USD 119 a month; display to users needs a
+   Business plan), and it moved extended-hours equity feeds to Pyth Pro in June 2026. BOATS
+   trades reach the consolidated tape only the next morning. From Sunday 6 December 2026,
+   Nasdaq and NYSE Arca run their own overnight sessions on the consolidated tape in real
+   time; whether Finnhub's free stream carries them is not yet known.
+4. **TASE prices: Yahoo is the only free source**, 15 minutes delayed, in agorot. Finnhub
+   (HTTP 403), Twelve Data Basic (HTTP 404, "Pro or Venture plan"), Tiingo and Pyth have no
+   free TASE prices, and TASE Data Hub's free products contain none.
+5. **Search is solved for free.** Finnhub's US list (31,159 symbols with operating MIC) and
+   Twelve Data's TASE list (1,613 instruments with MIC) are one call each.
+6. **Market cap and sector are solved for US stocks only.** Finnhub profiles give US market
+   cap and industry; for dual-listed Israeli companies they return a shekel value labelled
+   as dollars. No compliant free source gives TASE market caps; only Yahoo gives TASE
+   sectors; nobody free gives ETF assets.
+7. **USD/ILS: the Bank of Israel publishes the official daily rate** on a public API with no
+   key (3.27 on 2026-12-03, updated 13:20 UTC).
+8. **Every free source is licensed for personal or internal use only**, and Yahoo's terms
+   additionally prohibit automated access.
+
+## Options considered
+
+### Option A: Finnhub first for US, Tiingo as overflow, Yahoo only for TASE, Bank of Israel for FX
+Finnhub's stream and REST quotes are the only free US prices that were both fresh and
+permitted for API use at a useful rate; Tiingo's batch endpoint stretches the budget past
+Finnhub's 50 stream symbols; Yahoo fills the TASE gap nobody else fills. Cons: the stream's
+venue coverage is partial (see Context), overnight stays empty, and Yahoo's terms prohibit
+automated access.
+
+### Option B: Twelve Data first
+Best search (every result carries its MIC). But Basic allows 8 credits per minute, returned
+the previous close during pre-market even with `prepost=true` (measured), and refuses TASE
+symbols ("Pro or Venture plan", measured). A live map cannot run on it. Kept for search and
+reference lists only.
+
+### Option C: Tiingo first
+One request returns many tickers, but the free plan serves only IEX's own trades (IEX is a
+small share of US volume, per the kickoff research): in pre-market Apple's price was 38
+minutes old (measured). 50 requests per
+hour, no TASE, no fundamentals beyond the Dow 30, and a reported clause against storing data
+on the free plan. Good as overflow, not as the base.
+
+### Option D: Yahoo for everything
+Broadest coverage (extended hours, TASE, sectors), but the terms prohibit automated access,
+the endpoints are unofficial, and Yahoo already gates its batch quote endpoint behind a
+cookie and crumb (HTTP 401, measured). ADR 0003 already limited Yahoo to a last-resort
+fallback; nothing measured here argues otherwise.
+
+### Option E: Pay now for the gaps
+Overnight US through a BOATS-licensed vendor (Tiingo Power plus BOATS add-on, about USD 39 a
+month per the [kickoff research](../research/2026-12-market-data-landscape.md), not
+re-verified here) and TASE prices through TASE Data Hub (USD 100 a month internal or USD 375
+for distribution, end-of-day; USD 500 a month for 15-minute-delayed online prices,
+distribution). Budget is the owner's decision; "free for now" stands until the owner says
+otherwise.
+
+## Decision
+
+Option A, with the matrix below. "Freshness" is the label the adapter sets on the quote
+(`REAL_TIME`, `DELAYED`, `END_OF_DAY`, per [market sessions](../domain/market-sessions.md));
+"measured" or "not measured" says whether this spike observed it.
+
+| Need | Exchange | Session | Chosen source | Fallback | Freshness label | Evidence |
+|---|---|---|---|---|---|---|
+| Quotes | US | Pre-market | Finnhub WebSocket trades | Tiingo `/iex` batch | `REAL_TIME` (stream); Tiingo `REAL_TIME` with old `priced_at` | Measured: stream lag about 0 s but sparse; Tiingo 1 to 31 min old |
+| Quotes | US | Regular | Finnhub WebSocket trades (first 50 watched symbols) | Finnhub `/quote` round robin, then Tiingo `/iex`, then Twelve Data `/quote` | `REAL_TIME` | Measured: stream 0.2 s, Tiingo 2 s, `/quote` 20 s, Twelve Data 6 s |
+| Quotes | US | Post-market | Finnhub WebSocket trades; otherwise the 16:00 close, shown stale | None free and permitted (Yahoo moves, but see owner decision 4) | `REAL_TIME` | Measured, one quiet evening: stream 5 trades in 12 min; `/quote`, Twelve Data and Tiingo held the close; Yahoo 87 s old |
+| Quotes | US | Overnight | **None free.** Last extended-hours price, shown stale | Finnhub stream if it carries exchange overnight trades from 7 December (to be measured); paid BOATS feed (owner) | n/a (stale by `priced_at`) | Pyth: HTTP 401 without paid key (measured); BOATS not on the tape in real time (documented) |
+| Quotes | US | Closed | Finnhub `/quote` (`c`, `pc`) once per session change | Twelve Data `/quote` | `END_OF_DAY` | Measured: `/quote` holds the 16:00 close |
+| Quotes | TASE | Regular | Yahoo chart endpoint (agorot divided by 100) | **none free** | `DELAYED`, 15 min | Measured: 15.0 to 15.1 min, 4 samples |
+| Quotes | TASE | Closed | Yahoo chart endpoint (closing price) | none free | `END_OF_DAY` | Measured: serves the close after 15:30 UTC |
+| Search | US | n/a | Local index of Finnhub `/stock/symbol?exchange=US`, refreshed daily | Twelve Data `/symbol_search`, then Finnhub `/search` | n/a | Measured: 31,159 rows with MIC |
+| Search | TASE | n/a | Local index of Twelve Data `/stocks?mic_code=XTAE`, refreshed daily | Twelve Data `/symbol_search`, then Finnhub `/search` (`.TA`) | n/a | Measured: 1,613 rows with MIC |
+| Market cap | US | n/a | Finnhub `/stock/profile2`, daily, listing-checked | Tiingo fundamentals (Dow 30 only) | daily | Measured |
+| Market cap | TASE | n/a | **None free**: median-size estimate (ADR 0008) | Owner decision (see below) | estimated | Measured: Finnhub 403, Twelve Data needs Pro, Yahoo needs cookie workaround |
+| Sector | US | n/a | Finnhub `finnhubIndustry`, mapped to Parsell's 11 sectors | Twelve Data `/profile` (worked on Basic, undocumented) | daily | Measured |
+| Sector | TASE | n/a | Yahoo search `sector`, mapped, cached 30 days | "Other" | monthly | Measured, 1 sample (`TEVA.TA` "Healthcare") |
+| ETF size (AUM) | all | n/a | **None free**: median size, ETF group (ADR 0008) | n/a | estimated | Measured: Finnhub `/etf/profile` 403, `profile2` empty for SPY |
+| USD/ILS | n/a | daily | Bank of Israel representative rate (SDMX, no key) | Twelve Data `/exchange_rate` | daily | Measured: 3.27, updated 13:20 UTC |
+
+### US quotes: how the budget is spent
+
+- **Stream slots first.** Finnhub's free plan allows one WebSocket connection and 50
+  symbols per key (documented by third parties; the limit itself was not tested). The first
+  50 symbols of the watch set, ranked by number of viewers, get stream slots. The adapter
+  keeps the latest trade per symbol and takes the baseline close from `/quote` (`pc`).
+- **Overflow in the regular session:** Finnhub `/quote` in a round robin within 50 calls a
+  minute, leaving 10 a minute for search and profiles. With N overflow symbols, each
+  refreshes about every N/50 minutes; tiles show their age rather than pretend.
+- **Overflow in pre-market:** Finnhub `/quote` does not move outside regular hours
+  (measured in pre-market and post-market), so overflow symbols use one Tiingo `/iex` request
+  for all of them every 75 seconds (48 an hour, under the 50-an-hour limit), within Tiingo's
+  500 unique symbols a month. IEX-only prices are often minutes old; `priced_at` makes that
+  visible. In post-market Tiingo showed no IEX trade after 16:09 New York, so it adds nothing
+  there.
+- **Token buckets** per [ADR 0003](0003-market-data-provider-adapters.md), configured as:
+  Finnhub 55 a minute (REST); Twelve Data 8 credits a minute and 800 a day; Tiingo 50 an
+  hour, 1,000 a day and 500 symbols a month. Tiingo prices are held in memory only, because
+  the free plan's terms reportedly forbid persistent storage.
+- **The stream is real-time but partial.** Its trades arrive within a second of their
+  timestamps, yet in pre-market it carried a fraction of the market's trades (24 Apple trades
+  in 17 minutes; none for TEVA, CKX or CIZN). So `REAL_TIME` describes its delay, not its
+  completeness, and the staleness rule in [market sessions](../domain/market-sessions.md)
+  does the honest work: a tile whose last trade is old says so. In post-market it was almost
+  silent (5 trades across 7 symbols in 12 minutes on a quiet evening), so most US tiles
+  will show the 16:00 close, marked stale, until a licensed extended-hours feed exists.
+
+### Overnight
+
+No free source covers the overnight session today. Until one does, a US tile in the
+overnight session keeps its last extended-hours price, carries `session = OVERNIGHT`, and is
+shown as stale by its `priced_at` (dimmed with the moon icon, per ADR 0008, plus the stale
+marker). Two follow-ups can change this without a new architecture:
+
+1. **Measure Finnhub's stream from Monday 7 December 2026, 02:00 UTC**, when Nasdaq and NYSE
+   Arca start exchange overnight sessions reported to the consolidated tape in real time. If
+   the stream carries those trades, it becomes the overnight source (`REAL_TIME`, exchange
+   venues only, without BOATS).
+2. **Owner's decision:** pay for BOATS through Tiingo (Option E).
+
+### TASE
+
+- **Prices: Yahoo chart endpoint**, `DELAYED` with `delay_minutes = 15` (measured), agorot
+  divided by 100 in the adapter. One request per watched TASE symbol per minute at most, and
+  none while TASE is closed. This is the only free TASE price source found, and Yahoo's
+  terms prohibit automated access: **the owner must accept that risk explicitly** (it goes
+  beyond the personal-use risk ADR 0002 accepted), or choose TASE Data Hub (paid).
+- **Calendar:** TASE's own published hours and holidays, kept in configuration
+  ([market sessions](../domain/market-sessions.md)). The free Data Hub "Trading and Vacation
+  Schedules" product would automate this after registration.
+
+### Search
+
+`InstrumentSearch` searches **locally cached reference lists**, refreshed daily: Finnhub's US
+list (one call, 31,159 rows with operating MIC and FIGI) and Twelve Data's TASE list (one
+call, 1,613 rows, filtered for junk rows). Local search means no vendor call per keystroke
+and no rate-limit exposure while typing. Misses fall back to Twelve Data `/symbol_search`
+(every result carries its MIC), then Finnhub `/search` (`.TA` suffix means `XTAE`).
+
+### Company profiles, market cap and sector
+
+- **US market cap and industry: Finnhub `/stock/profile2`**, refreshed daily for watched
+  symbols. The adapter **rejects a profile whose exchange is not the requested listing**:
+  for dual-listed Israeli companies Finnhub returns the Tel Aviv profile with a market cap
+  in shekels labelled as dollars (measured for TEVA and ESLT).
+- **TASE market cap: no compliant free source.** TASE tiles use the median-size estimate
+  from ADR 0008, with the "size estimated" tooltip, until the owner chooses a source.
+- **One sector taxonomy:** Parsell defines its own 11 sectors (the common 11-sector naming,
+  without claiming GICS, which is licensed). Mapping tables translate Finnhub's
+  `finnhubIndustry` and Yahoo's sector names onto them; unmapped values go to "Other".
+- **TASE sectors: Yahoo search**, fetched once when an instrument is first added and cached
+  for 30 days. Same Yahoo risk as TASE prices; without it, TASE stocks land in "Other".
+- **ETF size:** no free AUM source. ETFs form their own group and take the median size
+  (ADR 0008).
+
+### USD/ILS
+
+Bank of Israel representative rate from its public SDMX API, fetched once per Israeli
+business day after 13:30 UTC (it was updated at 13:20 UTC on the day measured); the last
+known rate carries over weekends and holidays. Fallback: Twelve Data `/exchange_rate`
+(1 credit). Shown only in tooltips, with attribution.
+
+### Owner decisions this record needs
+
+1. **Yahoo for TASE prices and sectors** in the private launch: accept the terms risk, or
+   leave TASE without prices, or pay TASE Data Hub.
+2. **Overnight:** wait for the 7 December measurement of exchange overnight trades on
+   Finnhub, or pay for BOATS now.
+3. **TASE market cap:** median-size estimate (free), or registering with TASE Data Hub to see
+   whether a free product carries share counts, or the paid end-of-day product.
+4. **US extended hours:** accept that post-market (and largely pre-market) moves are mostly
+   invisible on free data, or allow Yahoo as a US extended-hours fallback (one request per
+   symbol per refresh to an endpoint whose terms prohibit automated access; this engineer
+   recommends against it), or pay for a consolidated extended-hours feed (Tiingo Power, as in
+   Option E).
+
+## Consequences
+
+- **Easier:** one primary US vendor; search that never waits on a vendor; every gap is
+  visible on the tile (session, freshness, age) instead of hidden.
+- **Harder:** five adapters (Finnhub stream and REST, Tiingo, Yahoo, Twelve Data reference
+  lists, Bank of Israel) and two sector mapping tables to maintain. Vendor labels cannot be
+  trusted (agorot versus shekels, shekels labelled as dollars, segment MICs), so each
+  adapter's tests pin the unit it verified.
+- **Must do next:** measure post-market again on an earnings evening (one quiet 15-minute
+  pass is all this spike has) and the first exchange overnight session (Monday 7 December
+  2026 from 02:00 UTC) with the spike scripts;
+  decode Finnhub's trade condition codes before using them to tell sessions apart; rerun the
+  TASE measurement at the open.
+- **Corrections to earlier records:** the candidate table in ADR 0003 listed Pyth as the free
+  overnight source and Twelve Data Basic as covering TASE end-of-day; both are no longer true
+  (Pyth requires a paid key since August 2026; Twelve Data Basic refuses TASE symbols).
+  ADR 0003 deferred concrete sources to this record, so it is not superseded; the roadmap's
+  M1 exit criterion "a free sector source covering TASE identified" is met only through Yahoo.
+- **A product rule that free data cannot serve yet:** [market sessions](../domain/market-sessions.md)
+  and [ADR 0008](0008-treemap-sizing-and-color.md) color post-market tiles by the after-hours
+  reaction so that earnings moves stand out. On free data that move is mostly missing
+  (measured), so those tiles will mostly show a stale close. The rule stays right; the data
+  to serve it needs owner decision 4.
+- **Risks accepted if approved:** Yahoo may block or change its endpoints without notice
+  (TASE tiles would then lose prices and new TASE stocks would land in "Other"); Finnhub's
+  free stream is a partial view of the market; every free source is licensed for personal
+  use only, as ADR 0002 already accepts.
+- **We would know this is wrong if:** an earnings-evening measurement still shows Finnhub's
+  stream silent in post-market (then the stream should not be described to users as covering
+  extended hours at all), the 7 December measurement shows no exchange overnight trades,
+  tiles routinely show stale prices during the regular session for watched liquid stocks, or
+  Yahoo requests start failing.
