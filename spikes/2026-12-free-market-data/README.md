@@ -75,12 +75,13 @@ together stay under the published limit.
 
 ## Measuring the sessions this spike could not observe
 
-The spike ran on Thursday 2026-12-03 between about 14:00 and 15:30 UTC, which covers US
-pre-market, the start of the US regular session, and the end of the TASE session.
-To measure the rest, rerun the two freshness scripts with these labels:
+The spike ran on Thursday 2026-12-03 from 14:00 to 15:00 UTC (US pre-market, the start of
+the US regular session, the end of the TASE session) and from 21:40 to 22:00 UTC (US
+post-market, one short pass). To measure the rest, rerun the two freshness scripts with
+these labels:
 
 | Session | When (UTC, winter time) | Label | Notes |
 |---|---|---|---|
-| US post-market | 21:00 to 01:00 | `us_post_market` | Expect Finnhub `/quote` and Twelve Data to stop at the 21:00 close |
-| US overnight | 01:00 to 09:00, Sunday to Thursday nights (New York) | `us_overnight` | From Sunday 2026-12-06 21:00 New York (Monday 02:00 UTC), Nasdaq and NYSE Arca run their own overnight session, reported to the SIP; check whether Finnhub's stream then carries overnight trades |
+| US post-market, later in the session | 21:00 to 01:00 | `us_post_market` | Measured once, 21:41 to 21:56 UTC; repeat near 00:00 UTC and on an earnings evening |
+| US overnight | 01:00 to 09:00 (ATSs), 02:00 to 09:00 (exchanges), Sunday to Thursday nights (New York) | `us_overnight` | From Sunday 2026-12-06 21:00 New York (Monday 02:00 UTC), Nasdaq and NYSE Arca run their own overnight session, reported to the SIP; check whether Finnhub's stream then carries overnight trades |
 | TASE opening | 07:59 to 08:30 Monday to Friday | `tase_open` | Yahoo is the only free TASE price source found |
