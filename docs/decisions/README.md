@@ -6,7 +6,9 @@ context, the options considered, the decision, and its consequences. Why we keep
 [template](template.md).
 
 Statuses: **Proposed** (written, awaiting owner confirmation or a spike result),
-**Accepted** (in force), **Superseded by NNNN** (replaced; kept for history).
+**Accepted** (in force), **Accepted (amended YYYY-MM-DD)** (in force, with a dated
+clarification appended; see the [documentation process](../process/documentation.md)),
+**Superseded by NNNN** (replaced; kept for history).
 
 | # | Title | Status | Date |
 |---|---|---|---|
@@ -20,4 +22,4 @@ Statuses: **Proposed** (written, awaiting owner confirmation or a spike result),
 | [0008](0008-treemap-sizing-and-color.md) | Treemap views, sizing and color | Accepted | 2026-12-03 |
 | [0009](0009-deployment-truenas-cloudflare.md) | Deployment: Portainer stack on TrueNAS SCALE behind Cloudflare Tunnel | Accepted | 2026-12-03 |
 | [0010](0010-visual-quality-process.md) | Visual quality through the cook loop | Accepted | 2026-12-03 |
-| [0011](0011-git-workflow.md) | Git workflow: branches, meaningful commits, rebase merges | Accepted | 2026-12-03 |
+| [0011](0011-git-workflow.md) | Git workflow: branches, meaningful commits, rebase merges | Accepted (amended 2026-12-03) | 2026-12-03 |
