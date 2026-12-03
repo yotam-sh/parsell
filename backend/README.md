@@ -1,0 +1,71 @@
+# Parsell backend
+
+FastAPI service that serves market data, boards and the live quote stream to the Parsell
+frontend. Decisions behind it: [ADR 0003](../docs/decisions/0003-market-data-provider-adapters.md)
+(market data), [ADR 0004](../docs/decisions/0004-backend-python-fastapi-sqlite.md) (stack).
+API contract: [docs/api/contract.md](../docs/api/contract.md).
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `src/parsell/app.py` | Application factory; picks the market-data gateway for the data mode |
+| `src/parsell/config.py` | All settings (`PARSELL_*` environment variables, documented in `../.env.example`) |
+| `src/parsell/models.py` | `ParsellModel`, the base for every model that crosses the API |
+| `src/parsell/market_data/` | Instruments, quotes, the `MarketDataGateway` seam, and providers |
+| `src/parsell/market_data/fixtures/` | Sample data and simulated ticks for development, tests and screenshots |
+| `src/parsell/boards/` | Board models and the guests' example board |
+| `src/parsell/api/` | HTTP routes, the `/api/live` WebSocket, and the extended OpenAPI schema |
+| `src/parsell/cli.py` | The `parsell` command (for example `parsell export-openapi`) |
+| `tests/` | pytest suite; runs in fixture mode and never calls real providers |
+
+## Setup
+
+Requires [uv](https://docs.astral.sh/uv/). From this directory:
+
+```sh
+uv sync
+```
+
+## Run
+
+`PARSELL_DATA_MODE` is required (no default, so sample prices are never served by accident).
+Put it in the repository's `.env` (see `../.env.example`) or pass it inline:
+
+```sh
+PARSELL_DATA_MODE=fixtures uv run uvicorn parsell.app:create_app --factory --reload
+```
+
+The API listens on `http://127.0.0.1:8000`; interactive docs at `/api/docs`.
+**Fixture mode** serves illustrative sample prices with simulated ticks, never real market
+data; the server logs a warning at startup and `/api/health` reports the mode so the
+frontend can say so.
+
+Simulate another moment of the trading week, or freeze prices for screenshots:
+
+```sh
+PARSELL_DATA_MODE=fixtures PARSELL_FIXTURE_SCENARIO=us_post_market \
+  PARSELL_FIXTURE_TICK_INTERVAL_SECONDS=0 uv run uvicorn parsell.app:create_app --factory
+```
+
+Scenarios: `israel_morning`, `us_pre_market`, `us_regular`, `us_post_market`, `weekend`
+(what each one means: [contract](../docs/api/contract.md#fixture-mode)).
+
+## Check
+
+```sh
+uv run ruff check .          # lint
+uv run ruff format --check . # formatting
+uv run pyright               # types (strict for src/)
+uv run pytest                # tests
+```
+
+CI runs the same four commands on every pull request that touches `backend/`.
+
+## Export the API schema
+
+The frontend generates its TypeScript types from this file:
+
+```sh
+uv run parsell export-openapi ../frontend/src/lib/api/openapi.json
+```
