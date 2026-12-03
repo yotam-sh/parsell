@@ -40,6 +40,10 @@ frontend/.svelte-kit/
 *.sqlite3-shm
 data/
 
+# --- Agent worktrees -------------------------------------------------------
+# Isolated checkouts that Claude Code creates for parallel agents.
+.claude/worktrees/
+
 # --- Editors and OS --------------------------------------------------------
 .vscode/*
 !.vscode/extensions.json

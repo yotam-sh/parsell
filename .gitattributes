@@ -1,0 +1,10 @@
+# Store and check out text files with LF line endings on every platform.
+# Parsell is developed on Windows and deployed to Linux containers; mixed line endings
+# produce noisy diffs and break shell scripts inside images.
+* text=auto eol=lf
+
+# Binary files: never touch line endings.
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary
