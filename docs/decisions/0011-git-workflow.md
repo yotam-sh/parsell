@@ -1,6 +1,6 @@
 # 0011. Git workflow: branches, meaningful commits, rebase merges
 
-- Status: Accepted
+- Status: Accepted (amended 2026-12-03)
 - Date: 2026-12-03
 - Deciders: owner, lead, repo and docs steward
 
@@ -41,6 +41,7 @@ work in parallel, so history must stay readable and `main` must stay deployable.
 The first merge showed that the steward cannot act on owner approval: the owner speaks only
 to the lead, an approval relayed by another agent carries no authority, and GitHub does not
 let the owner approve pull requests opened from their own account. Therefore the **lead
-merges**, after recording on the pull request the reviewer's verdict and who signed off.
+merges**, after posting the approval record on the pull request. Who signs off what, which
+reviewer verdicts allow a merge, and what the record contains are defined in the
+[git workflow](../process/git-workflow.md#pull-requests).
 The steward still owns branches, commits, pull requests, tags and the docs index.
-Details: [git workflow](../process/git-workflow.md).

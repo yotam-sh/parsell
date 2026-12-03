@@ -43,12 +43,20 @@ label TASE prices honestly until a real-time source is licensed.
 - Opened by the steward using the [pull request template](../../.github/pull_request_template.md).
 - One purpose per pull request. A pull request that needs "and" in its title is usually two.
 - Must state: why, what changed, documentation updated, how it was verified.
-- Merged with **rebase merge** after reviewer approval and sign-off (owner for product-visible
-  changes, lead for routine ones).
-- **The lead merges.** Before merging, the lead posts a comment on the pull request recording
-  the reviewer's verdict, who signed off and when, and any step the owner waived. This comment
-  is the approval record: every agent works through the owner's GitHub account, so GitHub's own
-  review approvals are not available.
+- Merged with **rebase merge**, by the lead, once both of these hold:
+  1. **Reviewer verdict.** "Approve": ready. "Approve with minor fixes": ready once the
+     fixes are made and the lead has verified them. "Changes required": the reviewer reviews
+     again after the fixes.
+  2. **Sign-off.** The **owner** signs off, in the working session, on anything a user would
+     notice (UI, data shown, behavior) and on anything that changes how we work (process
+     rules, the core choice of a decision record). The **lead** signs off routine internals
+     (tooling, tests, refactors, docs that describe existing behavior). (Owner decision,
+     2026-12-03.)
+- **Approval record.** Before merging, the lead posts a pull request comment stating: the
+  reviewer's verdict (and, for minor fixes, that they were verified), who signed off and
+  when, and any step the owner waived. Every agent works through the owner's GitHub account,
+  so GitHub's own review approvals are not available; this comment replaces them. Other
+  documents refer to this definition rather than repeating it.
 
 ## Releases
 
