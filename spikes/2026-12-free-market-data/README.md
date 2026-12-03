@@ -1,0 +1,86 @@
+# Free market-data source spike, December 2026
+
+Time-boxed measurement scripts for milestone M1. Findings:
+[docs/research/2026-12-free-source-evaluation.md](../../docs/research/2026-12-free-source-evaluation.md).
+Decision: [ADR 0012](../../docs/decisions/0012-free-tier-source-matrix.md).
+
+These scripts are spike code: they exist to make the measurements reproducible, not to be
+imported by the backend. The production adapters will be written fresh in
+`backend/src/parsell/market_data/` with tests against recorded responses.
+
+Quality bar met here: `ruff check` (rules E, F, W, I, UP, B, SIM, RUF, line length 120) and
+`ruff format` clean; pyright **standard** mode clean. Pyright **strict** reports only
+`reportUnknown*` findings, all from narrowing untyped vendor JSON with `isinstance`; the
+production adapters parse vendor JSON into typed models instead, so this is not carried over.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `spike_common.py` | Key loading, redaction, per-provider token buckets, quota ledger |
+| `measure_rest_freshness.py` | Polls Finnhub `/quote`, Twelve Data `/quote`, Tiingo `/iex`, Yahoo chart and Pyth Hermes; records each quote's own timestamp against receipt time |
+| `measure_finnhub_websocket.py` | Subscribes to Finnhub's free trade stream; records message cadence and trade-to-receipt lag per symbol |
+| `probe_search_profiles_fx.py` | Fixed set of calls for symbol search, company profiles (market cap, sector), ETF data and USD/ILS |
+| `summarize_results.py` | Turns `results/*.jsonl` into the Markdown tables used in the research document |
+
+## Keys and safety
+
+- Keys are read from `PARSELL_FINNHUB_API_KEY`, `PARSELL_TWELVE_DATA_API_KEY` and
+  `PARSELL_TIINGO_API_KEY`, either in the environment or in the env file named by
+  `PARSELL_ENV_FILE` (default: the main checkout's `.env`). No key is in this directory.
+- REST keys travel in headers (`X-Finnhub-Token`, `Authorization: apikey`,
+  `Authorization: Token`), never in URLs. Finnhub's WebSocket needs the token in its URL, so
+  that script never prints or stores the URL.
+- Everything printed or written passes through `redact_secrets`.
+- Raw output goes to `results/`, which is gitignored: it holds vendor prices, and the
+  research document keeps the summaries.
+
+## Running
+
+Python 3.14 through `uv`, so nothing is installed globally. Run from this directory:
+
+```sh
+# One session's freshness sample (pick the label for the session you are in)
+uv run --no-project --python 3.14 --with httpx python measure_rest_freshness.py \
+    --run-label us_regular --duration-minutes 25 --tick-seconds 30
+
+# Stream cadence (Finnhub free allows one connection and 50 symbols per key)
+uv run --no-project --python 3.14 --with httpx --with websockets python measure_finnhub_websocket.py \
+    --run-label us_regular --duration-minutes 15
+
+# Coverage probes (search, profiles, FX); --providers limits the run to a subset
+uv run --no-project --python 3.14 --with httpx python probe_search_profiles_fx.py
+
+# Summary tables
+uv run --no-project --python 3.14 python summarize_results.py
+```
+
+Before a run, check the local clock against NTP (on Windows:
+`w32tm /stripchart /computer:time.windows.com /samples:3 /dataonly`); lag is computed from
+the local clock.
+
+## Call budgets per run
+
+Each script enforces its own token bucket and run cap (`ProviderBudget`). Two scripts
+running at once each hold their own bucket, so the caps below are set so that any two
+together stay under the published limit.
+
+| Provider | Published free limit | Freshness run cap | Probe run cap |
+|---|---|---|---|
+| Finnhub | 60/min, 30/s | 50/min, 260 per run | 30/min, 30 per run |
+| Twelve Data Basic | 8 credits/min, 800/day | 7/min, 70 per run | 3/min, 14 per run |
+| Tiingo free | 50/hour, 1,000/day, 500 symbols/month | 40/hour, 14 per run | 20/hour, 10 per run |
+| Yahoo (unofficial) | none published | 6 per run | 4 per run |
+| Pyth Hermes | API key required since 2026-08-26 | 4 per run | none |
+
+## Measuring the sessions this spike could not observe
+
+The spike ran on Thursday 2026-12-03 between about 14:00 and 15:30 UTC, which covers US
+pre-market, the start of the US regular session, and the end of the TASE session.
+To measure the rest, rerun the two freshness scripts with these labels:
+
+| Session | When (UTC, winter time) | Label | Notes |
+|---|---|---|---|
+| US post-market | 21:00 to 01:00 | `us_post_market` | Expect Finnhub `/quote` and Twelve Data to stop at the 21:00 close |
+| US overnight | 01:00 to 09:00, Sunday to Thursday nights (New York) | `us_overnight` | From Sunday 2026-12-06 21:00 New York (Monday 02:00 UTC), Nasdaq and NYSE Arca run their own overnight session, reported to the SIP; check whether Finnhub's stream then carries overnight trades |
+| TASE opening | 07:59 to 08:30 Monday to Friday | `tase_open` | Yahoo is the only free TASE price source found |
