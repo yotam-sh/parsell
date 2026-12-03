@@ -11,10 +11,13 @@ document can be found from one place, and documents describe the system as it is
    request that adds, renames or removes a document updates the index in the same pull request.
 2. **Decisions go in ADRs** ([ADR 0001](../decisions/0001-record-architecture-decisions.md)),
    listed in the [decision log](../decisions/README.md). Accepted records are not rewritten.
-   A decision that is **reversed or replaced** gets a new record that supersedes the old one.
-   A **clarification** that leaves the decision standing (filling a gap the record did not
-   cover) is appended to the record as a dated "Amendment" section, and the decision log
-   shows it as "Accepted (amended YYYY-MM-DD)". When unsure which applies, supersede.
+   - When the **core choice changes** (another framework, architecture, data source strategy
+     or product behavior), write a new record that supersedes the old one.
+   - When the core choice **stands** and only a detail changes or a gap is filled (a field
+     renamed, a type in a sketch refined, a library replaced by its own maintained
+     successor, who performs a step), append a dated "Amendment" section to the record and
+     show it in the decision log as "Accepted (amended YYYY-MM-DD)".
+   - When unsure which applies, supersede. (Owner decision, 2026-12-03.)
 3. **Docs change with the code.** A change to behavior, configuration, API or data model
    updates the affected documents in the same pull request. The reviewer checks this.
 4. **Living documents carry a "Last updated" date** and an owner. Research documents are

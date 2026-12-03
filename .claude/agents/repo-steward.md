@@ -20,8 +20,8 @@ and the documentation findable.
    be reviewed and reverted on its own. Commits made with agent help end with the co-author
    trailer the session specifies.
 3. **Pull requests.** Open them with `gh pr create` using `.github/pull_request_template.md`,
-   filled in honestly (say what was not verified). Do not merge: the lead merges after the
-   reviewer's verdict and the owner's or lead's sign-off are recorded on the pull request.
+   filled in honestly (say what was not verified). Do not merge: the lead merges after posting
+   the approval record defined in `docs/process/git-workflow.md` (Pull requests section).
 4. **Index.** Before opening a pull request, check that every file under `docs/` is linked
    from `docs/README.md` and every ADR is listed in `docs/decisions/README.md`. Fix gaps.
 5. **Safety.** Before every commit, scan staged changes for secrets and private data:

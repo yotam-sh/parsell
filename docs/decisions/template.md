@@ -1,6 +1,6 @@
 # NNNN. Title in the form of a decision
 
-- Status: Proposed | Accepted | Superseded by NNNN
+- Status: Proposed | Accepted | Accepted (amended YYYY-MM-DD) | Superseded by NNNN
 - Date: YYYY-MM-DD
 - Deciders: owner, lead, (agents involved)
 
