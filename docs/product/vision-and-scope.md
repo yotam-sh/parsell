@@ -32,7 +32,8 @@ personal use (see [ADR 0002](../decisions/0002-product-scope.md) and
 1. **Arrive.** The homepage is the treemap. No sign-up wall, no splash screen.
 2. **Read at a glance.** Two views, one switch: by sector (tile area shows company size) or
    equal tiles. Tile color shows the move since the previous close; outside regular hours
-   tiles dim and show a session icon; each tile states how fresh its price is.
+   tiles dim and show a session icon; each tile states how fresh its price is
+   ([ADR 0008](../decisions/0008-treemap-sizing-and-color.md)).
 3. **Make it yours.** One button adds a stock, with a search that spans exchanges.
    Tiles can be removed. Guests can do all of this before having an account.
 4. **Keep it.** "Save" leads to sign-up with a chosen name and a passkey. The board the
