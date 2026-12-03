@@ -1,0 +1,48 @@
+# ---------------------------------------------------------------------------
+# Parsell .gitignore
+# Grouped by origin so it is obvious why each rule exists.
+# ---------------------------------------------------------------------------
+
+# --- Secrets and local configuration --------------------------------------
+# API keys for market-data providers and the session secret live here.
+.env
+.env.*
+!.env.example
+
+# --- cook loop working state ----------------------------------------------
+# Reference images are third-party screenshots used only as a local quality
+# bar. They must never be published (see docs/decisions/0010-visual-quality-process.md).
+cook/
+cook-archive/
+
+# --- Python (backend) ------------------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# --- Node (frontend) -------------------------------------------------------
+node_modules/
+frontend/dist/
+frontend/.svelte-kit/
+.vite/
+
+# --- Runtime data ----------------------------------------------------------
+# The SQLite database and its write-ahead log belong to the deployment,
+# not the repository.
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+data/
+
+# --- Editors and OS --------------------------------------------------------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
