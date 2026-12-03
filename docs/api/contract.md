@@ -1,0 +1,103 @@
+# API contract
+
+Last updated: 2026-12-03. Owner: lead. Source of truth for types: the OpenAPI document at
+`/api/openapi.json` (export with `uv run parsell export-openapi`), which also contains the
+live WebSocket message schemas and every field's description. This page explains the
+behavior those types cannot express.
+
+All endpoints are under `/api`. Identifiers are always `MIC:TICKER` (`XNAS:AAPL`,
+`XTAE:TEVA`); see [market sessions](../domain/market-sessions.md#identifiers-and-currencies).
+
+## Data mode
+
+`PARSELL_DATA_MODE` must be set to `fixtures` (illustrative sample data) or `live` (real
+providers, milestone M2). There is no default: the app refuses to start without it, so
+sample prices can never be served by accident. In fixture mode the server logs a warning at
+startup, and `/api/health` reports `data_mode: "fixtures"`; **the frontend must then show a
+visible "sample data" notice**.
+
+## HTTP endpoints
+
+| Method and path | Returns | Notes |
+|---|---|---|
+| `GET /api/health` | `HealthStatus` | `status`, `version`, `data_mode` |
+| `GET /api/instruments/search?query=&limit=` | `InstrumentMatch[]` | Ticker or name, across exchanges; exact ticker first, then ticker prefix, then name. `query` 1 to 50 characters, `limit` 1 to 25 (default 10). |
+| `GET /api/instruments/profiles?ids=&ids=` | `InstrumentProfile[]` | Repeat `ids` per instrument: at least 1, at most 200. Request order kept, duplicates collapsed, **unknown identifiers left out** (not an error). |
+| `GET /api/quotes?ids=&ids=` | `Quote[]` | Same rules as profiles. A one-off snapshot; pages use the WebSocket for live prices. |
+| `GET /api/boards/example` | `Board` | The guests' example board ([ADR 0007](../decisions/0007-routes-guest-board-and-visibility.md)). |
+
+Malformed parameters (for example `TEVA.TA` instead of `XTAE:TEVA`) return `422`.
+
+## The quote
+
+A `Quote` always says **when** its price was set and **how fresh** it is by design:
+
+| Field | Meaning |
+|---|---|
+| `last_price`, `currency_code` | Latest price in major units (shekels, never agorot) |
+| `baseline_close` | The close `change_percent` is measured from, chosen per session ([rules](../domain/market-sessions.md#change--and-its-baseline)) |
+| `change_percent` | Colors the tile. Computed by the server; the frontend never re-derives it |
+| `regular_session_change_percent` | How the current or last regular session moved; for tooltips during extended hours |
+| `session` | `pre_market`, `regular`, `post_market`, `overnight`, `closed`; drives dimming and the session icon ([ADR 0008](../decisions/0008-treemap-sizing-and-color.md)) |
+| `freshness`, `delay_minutes` | `real_time` (delay 0), `delayed` (delay > 0), or `end_of_day`. The server rejects contradictory combinations |
+| `priced_at` | When the venue set the price, timezone-aware. The frontend derives **staleness** from it |
+| `source_provider` | Which adapter produced it (`fixtures` for sample data) |
+
+## Live quotes: `WebSocket /api/live`
+
+One connection per page. Messages are JSON **text** frames with a `type` discriminator.
+
+**Client to server**
+
+```json
+{"type": "watch", "instrument_ids": ["XNAS:AAPL", "XTAE:TEVA"]}
+```
+
+Send the **complete** list of instruments the page shows, every time it changes: at most
+250 entries, duplicates included in the count. Each `watch` replaces the previous one, so the
+client never tracks additions and removals. Send `[]` to watch nothing.
+
+**Server to client**
+
+| `type` | When | Body |
+|---|---|---|
+| `snapshot` | Once per `watch` | `quotes` for known instruments, `unknown_instrument_ids` for the rest |
+| `updates` | Whenever prices change | `quotes` that changed since the previous message, latest per instrument |
+| `error` | After an unusable client message (malformed JSON, wrong shape, over the limit, a binary frame) | `message`; the connection stays open |
+
+**Ordering guarantees**, independent of how long the data source takes to answer:
+
+1. Once the server processes a `watch`, the next message it sends is that watch's `snapshot`.
+   Messages already in flight when the client sent the `watch` may still arrive first; they
+   only concern the previous watch set.
+2. After the snapshot, `updates` only carry instruments in the current watch set.
+3. For each instrument, an update is never older (by `priced_at`) than what was already sent
+   on this connection, so applying messages in arrival order never steps a tile back to an
+   older price. Equal times are allowed: a quote can change without a new trade (for
+   example its `session` at 16:00 New York), and such changes are always delivered.
+
+Clients apply `snapshot` and `updates` the same way: replace the stored quote per instrument.
+Reconnection is the client's job: on close, reconnect with backoff and resend the current
+`watch`.
+
+## Fixture mode
+
+With `PARSELL_DATA_MODE=fixtures`, all data comes from bundled **illustrative** values, never
+real prices. 25 instruments: 15 US (including the ETFs `ARCX:SPY` and `XNAS:QQQ` with no
+market cap, and `XNYS:BRK.B`) and 10 Tel Aviv (labelled delayed 15 minutes, prices in shekels).
+
+`PARSELL_FIXTURE_SCENARIO` picks a moment of the trading week, so every tile state can be
+shown on demand:
+
+| Scenario | Moment (winter time) | US session | Tel Aviv session |
+|---|---|---|---|
+| `israel_morning` | 10:00 Israel, 03:00 New York | overnight | regular |
+| `us_pre_market` | 14:00 Israel, 07:00 New York | pre-market | regular |
+| `us_regular` (default) | 18:00 Israel, 11:00 New York | regular | closed |
+| `us_post_market` | 00:00 Israel, 17:00 New York | post-market | closed |
+| `weekend` | Saturday | closed | closed |
+
+`PARSELL_FIXTURE_TICK_INTERVAL_SECONDS` sets how often watched, tradable instruments move
+(default 1.5). Closed markets never tick. `0` freezes prices for repeatable screenshots;
+frozen quotes are re-stamped with the current time on every read, so tiles never age into
+looking stale.
