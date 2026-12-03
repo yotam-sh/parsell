@@ -1,14 +1,16 @@
-# 0009. Deployment: one container on TrueNAS SCALE behind Cloudflare Tunnel
+# 0009. Deployment: Portainer stack on TrueNAS SCALE behind Cloudflare Tunnel
 
-- Status: Accepted (assumes TrueNAS SCALE; to confirm with the owner before milestone M6)
+- Status: Accepted
 - Date: 2026-12-03
 - Deciders: owner, lead
 
 ## Context
 
-The owner hosts Parsell on a **TrueNAS** server with **Cloudflare** in front. TrueNAS SCALE
-(24.10 and later) runs apps as Docker Compose projects; TrueNAS CORE has no Docker. Passkeys
-require HTTPS. Live quotes use a WebSocket. The database is a single SQLite file.
+The owner hosts Parsell on **TrueNAS SCALE** (confirmed) with **Cloudflare** in front, and
+manages containers on it with **Portainer**. SCALE runs apps on Docker; Portainer deploys
+Docker Compose projects as "stacks" and can keep a stack in sync with a compose file in a Git
+repository. Passkeys require HTTPS. Live quotes use a WebSocket. The database is a single
+SQLite file.
 
 ## Options considered
 
@@ -22,8 +24,13 @@ require HTTPS. Live quotes use a WebSocket. The database is a single SQLite file
 - **One Docker image** built in stages: a Node stage builds the frontend, a slim Python
   stage runs the backend and serves the built frontend. Runs as a non-root user and exposes
   a health endpoint (`/api/health`) for the container health check.
-- **Compose project** with two services, `parsell` and `cloudflared` (tunnel token from an
-  environment file), installed on TrueNAS SCALE as a custom app.
+- **Compose project** (`deploy/compose.yaml`) with two services, `parsell` and `cloudflared`
+  (tunnel token from an environment variable set in Portainer, never in the repository),
+  deployed as a **Portainer stack**.
+- **Updates through Portainer's Git polling**: the stack points at `deploy/compose.yaml` in
+  this repository, and Portainer checks it periodically. A release changes the image tag in
+  that file; Portainer notices and redeploys. Polling needs no inbound connection to the NAS,
+  unlike a deploy webhook, which would have to be exposed to the internet.
 - **Data** lives on a dedicated TrueNAS dataset mounted at `/data`. Backups are ZFS
   snapshots of that dataset. SQLite is crash-safe, so a snapshot taken mid-write restores
   like a power cut: consistent, with at most the last in-flight write lost.
@@ -35,9 +42,9 @@ require HTTPS. Live quotes use a WebSocket. The database is a single SQLite file
 
 ## Consequences
 
-- Deploying an update is: tag a release, let CI publish, update the image tag on the NAS.
+- Deploying an update is: tag a release, let CI publish the image, commit the new tag to
+  `deploy/compose.yaml`; Portainer redeploys on its next poll. Every deployment is therefore a
+  reviewed commit, and rolling back is reverting it.
 - Nothing on the home network is reachable except through the tunnel.
 - If the NAS is in Israel, the reported Israel-only restriction on TASE's API stops mattering
   for a future real-time TASE source.
-- If the server turns out to be TrueNAS CORE, this record is superseded (a FreeBSD jail or a
-  Linux VM would replace Docker).
