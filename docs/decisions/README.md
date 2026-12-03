@@ -14,8 +14,8 @@ clarification appended; see the [documentation process](../process/documentation
 |---|---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record decisions as ADRs | Accepted | 2026-12-03 |
 | [0002](0002-product-scope.md) | Product scope: view-only, private launch, public-ready | Accepted | 2026-12-03 |
-| [0003](0003-market-data-provider-adapters.md) | Market data through provider adapters, free tier first | Accepted (source matrix pending M1 spike) | 2026-12-03 |
-| [0004](0004-backend-python-fastapi-sqlite.md) | Backend: Python 3.14, FastAPI, SQLite | Accepted | 2026-12-03 |
+| [0003](0003-market-data-provider-adapters.md) | Market data through provider adapters, free tier first | Accepted (amended 2026-12-03; source matrix pending M1 spike) | 2026-12-03 |
+| [0004](0004-backend-python-fastapi-sqlite.md) | Backend: Python 3.14, FastAPI, SQLite | Accepted (amended 2026-12-03) | 2026-12-03 |
 | [0005](0005-frontend-svelte-dom-treemap.md) | Frontend: Svelte 5, TypeScript, DOM-rendered treemap | Accepted | 2026-12-03 |
 | [0006](0006-identity-passkeys-and-invites.md) | Identity: passkeys, chosen usernames, invite codes | Accepted | 2026-12-03 |
 | [0007](0007-routes-guest-board-and-visibility.md) | Routes, the guest board, and per-map visibility | Accepted | 2026-12-03 |

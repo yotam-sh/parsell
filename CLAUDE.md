@@ -28,12 +28,26 @@ Full definition: [docs/product/vision-and-scope.md](docs/product/vision-and-scop
 
 | Path | Holds | Owner |
 |---|---|---|
-| `backend/` | FastAPI app, data-provider adapters, auth, storage (planned) | market-data engineer (data), lead (rest) |
+| `backend/` | FastAPI app: market data (fixture mode now, providers in M2), API, live WebSocket; auth and storage later. [README](backend/README.md) | market-data engineer (`market_data/`), lead (rest) |
 | `frontend/` | Svelte 5 + TypeScript single-page app, treemap (planned) | frontend engineer |
 | `deploy/` | Dockerfile, compose file, Cloudflare Tunnel notes (planned) | lead |
 | `docs/` | Index, ADRs, domain notes, research, process | repo and docs steward keeps the index |
 | `.claude/agents/` | Agent definitions for the squad | lead |
 | `cook/` | Local visual-quality loop state; **gitignored, never publish** | frontend engineer |
+
+## Commands
+
+Backend, from `backend/` (details in [backend/README.md](backend/README.md)):
+
+| Task | Command |
+|---|---|
+| Install | `uv sync` |
+| Run (fixture data) | `PARSELL_DATA_MODE=fixtures uv run uvicorn parsell.app:create_app --factory --reload` |
+| Lint, format, types, tests | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest` |
+| Export API schema for the frontend | `uv run parsell export-openapi <path>` |
+
+The API contract (HTTP endpoints, live WebSocket protocol, fixture scenarios) is in
+[docs/api/contract.md](docs/api/contract.md).
 
 ## Before you change anything
 

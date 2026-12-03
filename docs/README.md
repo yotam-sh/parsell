@@ -24,6 +24,13 @@ from the [ADR template](decisions/template.md). Grouped by area:
 | Security | [0006 Identity: passkeys and invite codes](decisions/0006-identity-passkeys-and-invites.md) |
 | Operations | [0009 Deployment: Portainer on TrueNAS SCALE, Cloudflare Tunnel](decisions/0009-deployment-truenas-cloudflare.md) |
 
+## API and components
+
+| Document | Summary |
+|---|---|
+| [API contract](api/contract.md) | HTTP endpoints, the quote model, the live WebSocket protocol, fixture scenarios |
+| [Backend README](../backend/README.md) | Backend layout, setup, run, checks, schema export |
+
 ## Domain knowledge
 
 | Document | Summary |

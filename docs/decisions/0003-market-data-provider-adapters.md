@@ -1,6 +1,6 @@
 # 0003. Market data through provider adapters, free tier first
 
-- Status: Accepted (architecture). The concrete source per exchange and session is decided by the M1 spike and recorded in a follow-up ADR.
+- Status: Accepted (architecture; amended 2026-12-03). The concrete source per exchange and session is decided by the M1 spike and recorded in a follow-up ADR.
 - Date: 2026-12-03
 - Deciders: owner, lead, market-data engineer
 
@@ -108,3 +108,19 @@ availability, terms of use, and stability.
 - API keys exist only in server configuration (`.env`, never committed).
 - We would know this decision was wrong if adapters end up leaking vendor-specific behavior
   into `QuoteService` or the UI; the reviewer checks for that.
+
+## Amendment (2026-12-03): the quote model and gateway as implemented
+
+Building the backend skeleton refined the sketch above without changing the decision:
+
+- **Prices are `float`, not `Decimal`.** Parsell only displays prices and percentages and
+  never does money arithmetic, so binary floating point is precise enough and keeps the
+  JSON contract simple.
+- **`previous_close` is named `baseline_close`**, because its value depends on the session
+  (the name now states its role), and the server computes **`change_percent`** from it so the
+  frontend never re-implements session rules. **`regular_session_change_percent`** was added
+  for tooltips during extended hours.
+- **`MarketDataGateway`** is the seam the web layer depends on. Live mode (router, adapters,
+  `QuoteService`) and the bundled fixture mode both implement it.
+
+The implemented contract is described in [docs/api/contract.md](../api/contract.md).
