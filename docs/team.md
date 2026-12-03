@@ -15,7 +15,7 @@ Agent definitions live in [`.claude/agents/`](../.claude/agents/).
 | Market-data engineer | [`market-data-engineer`](../.claude/agents/market-data-engineer.md) | `backend/src/parsell/market_data/`, session calendars, provider adapters, [market sessions doc](domain/market-sessions.md) | Lets vendor formats leak past an adapter |
 | Frontend engineer | [`frontend-engineer`](../.claude/agents/frontend-engineer.md) | `frontend/`, treemap, add-stock search, animations, the cook loop | Calls a data vendor from the browser |
 | Reviewer and QA | [`reviewer`](../.claude/agents/reviewer.md) | Code review, tests, performance budgets, security, accessibility | Reviews work it wrote; edits the code under review |
-| Repo and docs steward | [`repo-steward`](../.claude/agents/repo-steward.md) | Branches, commit curation, pull requests, release tags, the [docs index](README.md) | Pushes to `main` directly |
+| Repo and docs steward | [`repo-steward`](../.claude/agents/repo-steward.md) | Branches, commit curation, pull requests, release tags, the [docs index](README.md) | Merges pull requests; pushes to `main` |
 
 Critic agents for the cook loop ([ADR 0010](decisions/0010-visual-quality-process.md)) are
 not squad members. They are spawned fresh for each round with no project context, so their
@@ -31,8 +31,11 @@ judgment is independent.
    that the change follows the ADRs. Findings go back to the builder.
 4. **Integrate.** The steward curates commits, opens the pull request with the template, and
    confirms the docs index is complete.
-5. **Approve.** The owner approves product-visible changes; the lead approves routine ones.
-   The steward rebase-merges.
+5. **Approve and merge.** The owner signs off on product-visible changes in the working
+   session; the lead signs off on routine ones. The lead then posts a pull request comment
+   recording who signed off, when, and any step that was waived, and rebase-merges.
+   The lead merges, not the steward, because the owner's approvals reach the lead directly
+   and GitHub does not let the owner approve pull requests opened from their own account.
 
 ## Review matrix
 
