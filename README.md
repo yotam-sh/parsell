@@ -34,7 +34,7 @@ Start at the [documentation index](docs/README.md). Key entry points:
 ## Planned stack
 
 Python 3.14 + FastAPI backend, Svelte 5 + TypeScript frontend, SQLite storage, passkey
-login, deployed as one Docker container on TrueNAS SCALE behind a Cloudflare Tunnel.
+login, deployed as a Portainer stack on TrueNAS SCALE behind a Cloudflare Tunnel.
 The reasoning for each choice lives in the [decision records](docs/decisions/README.md).
 
 ## License

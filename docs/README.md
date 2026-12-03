@@ -22,7 +22,7 @@ from the [ADR template](decisions/template.md). Grouped by area:
 | Data | [0003 Market-data provider adapters](decisions/0003-market-data-provider-adapters.md) |
 | Architecture | [0004 Backend: Python, FastAPI, SQLite](decisions/0004-backend-python-fastapi-sqlite.md), [0005 Frontend: Svelte and DOM treemap](decisions/0005-frontend-svelte-dom-treemap.md) |
 | Security | [0006 Identity: passkeys and invite codes](decisions/0006-identity-passkeys-and-invites.md) |
-| Operations | [0009 Deployment: TrueNAS and Cloudflare Tunnel](decisions/0009-deployment-truenas-cloudflare.md) |
+| Operations | [0009 Deployment: Portainer on TrueNAS SCALE, Cloudflare Tunnel](decisions/0009-deployment-truenas-cloudflare.md) |
 
 ## Domain knowledge
 
