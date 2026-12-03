@@ -18,7 +18,7 @@ from the [ADR template](decisions/template.md). Grouped by area:
 | Area | Records |
 |---|---|
 | Process | [0001 Record decisions as ADRs](decisions/0001-record-architecture-decisions.md), [0010 Visual quality process (cook)](decisions/0010-visual-quality-process.md), [0011 Git workflow](decisions/0011-git-workflow.md) |
-| Product | [0002 Product scope](decisions/0002-product-scope.md), [0007 Routes, guest board and visibility](decisions/0007-routes-guest-board-and-visibility.md), [0008 Treemap sizing and color](decisions/0008-treemap-sizing-and-color.md) |
+| Product | [0002 Product scope](decisions/0002-product-scope.md), [0007 Routes, guest board and visibility](decisions/0007-routes-guest-board-and-visibility.md), [0008 Treemap views, sizing and color](decisions/0008-treemap-sizing-and-color.md) |
 | Data | [0003 Market-data provider adapters](decisions/0003-market-data-provider-adapters.md) |
 | Architecture | [0004 Backend: Python, FastAPI, SQLite](decisions/0004-backend-python-fastapi-sqlite.md), [0005 Frontend: Svelte and DOM treemap](decisions/0005-frontend-svelte-dom-treemap.md) |
 | Security | [0006 Identity: passkeys and invite codes](decisions/0006-identity-passkeys-and-invites.md) |
