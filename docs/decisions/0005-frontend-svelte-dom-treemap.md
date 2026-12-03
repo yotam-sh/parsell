@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-03
-- Deciders: lead, frontend engineer (owner may override the framework choice)
+- Deciders: lead, frontend engineer (the owner delegated the framework choice to the lead on 2026-12-03)
 
 ## Context
 
@@ -58,4 +58,5 @@ against, refined once a first build exists.
 
 - The visual-quality loop ([ADR 0010](0010-visual-quality-process.md)) works on real DOM, so
   screenshots match what users see.
-- If the owner prefers React, this record is superseded before any frontend code exists.
+- The Equal view ([ADR 0008](0008-treemap-sizing-and-color.md)) is a CSS grid rather than a
+  treemap; both views share the same tile component so styling and live updates stay identical.

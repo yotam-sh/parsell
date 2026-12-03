@@ -1,6 +1,6 @@
-# 0008. Treemap sizing, grouping and color
+# 0008. Treemap views, sizing and color
 
-- Status: Accepted (sizing and color). Grouping is Proposed until the owner confirms.
+- Status: Accepted
 - Date: 2026-12-03
 - Deciders: owner, lead, frontend engineer
 
@@ -15,44 +15,75 @@ exchanges and currencies, which creates problems finviz never has:
 - Market caps arrive in different currencies (USD, ILS), and TASE prices are quoted in
   agorot (hundredths of a shekel).
 - ETFs have no market cap, and free sources sometimes lack one.
+- A board mixes markets that are open, in extended hours, and closed at the same moment
+  (US regular hours are evening in Israel, when TASE is closed).
+
+## Options considered
+
+Sizing and grouping could be two independent switches (market cap or equal, sector or none),
+giving four combinations. The owner chose **one switch with two views**: the two useful
+combinations, without asking users to understand two controls.
 
 ## Decision
 
-### Area
-- Two modes per map: **market cap** (default, finviz-like) and **equal**. One click switches.
+### Two views, one switch
+
+| View | Grouping | Tile area | Layout |
+|---|---|---|---|
+| **By sector** (default) | By sector | Market cap | Squarified treemap |
+| **Equal** | None | Equal | Grid of equal tiles |
+
+- In **By sector**, ETFs and funds form their own group; stocks without a known sector go to
+  "Other". Sector headers show the group's combined change, weighted by market cap.
+- In **Equal**, tiles keep the **board's own order** (the order stocks were added).
+  Sorting by change would reshuffle tiles on every price tick, and users find their stocks by
+  position. A grid, not a treemap, because equal areas make a grid both simpler and tidier.
+- The chosen view is saved per map (guests: in the browser).
+
+### Area in By sector view
 - Market caps are normalized to **USD** with daily exchange rates before layout, so sizes are
   comparable across exchanges.
 - When a market cap is unknown (ETFs without assets-under-management data, data gaps), the
-  tile takes the **median size of the board** and its tooltip says the size is estimated.
+  tile takes the **median size of its board** and its tooltip says the size is estimated.
   Hiding the tile or shrinking it to nothing would silently drop the user's choice.
 
-### Color
-- **Change since the previous regular-session close**, using the latest price from any
-  session (definition and edge cases in [market sessions](../domain/market-sessions.md)).
-- A diverging scale centred on 0%: losses one hue, gains another, near-zero a dark neutral.
-  Saturation reaches full strength at **±3%** (finviz's convention), adjustable later.
+### Color by session
+
+The baseline for change % is defined in [market sessions](../domain/market-sessions.md).
+
+| Instrument's session | Color shows | Treatment |
+|---|---|---|
+| Regular | The day's move since the previous close | Full strength |
+| Pre-market | Move since the most recent regular close | **Dimmed** fill, sunrise icon |
+| Post-market | Move since today's regular close | **Dimmed** fill, sunset icon |
+| Overnight (BOATS) | Move since the most recent regular close | **Dimmed** fill, moon icon |
+| Closed (weekend, holiday, TASE evenings) | The last regular session's move | **Dimmed** fill, no icon |
+
+- Dimming makes it obvious at a glance that main hours are off, without hiding the move.
+  Only the **fill** is dimmed; text keeps full contrast.
+- Icons are small, carry an accessible label ("After-hours price"), and the tooltip names the
+  session and shows both the extended-hours move and the regular-session move.
+- Scale: diverging, centred on 0%, losses one hue and gains another, near-zero a dark neutral.
+  Full saturation at **±3%** (finviz's convention), adjustable later.
 - Colors are interpolated in the **OKLCH** color space so equal steps in change look like
   equal steps in color.
-- A **color-blind-safe palette** (blue and orange instead of red and green) is available as
-  a setting, because red-green is the most common color-vision deficiency.
-- Tile text must meet **WCAG contrast 4.5:1** against its tile at every point on the scale;
-  the text color flips automatically where needed.
-- Exact color values are set during the visual pass ([ADR 0010](0010-visual-quality-process.md)).
+- A **color-blind-safe palette** (blue and orange instead of red and green) is available as a
+  setting, because red-green is the most common color-vision deficiency.
+- Tile text meets **WCAG contrast 4.5:1** against its tile at every point on the scale, dimmed
+  or not; the text color flips automatically where needed.
+- Exact color values and icon designs are set during the visual pass ([ADR 0010](0010-visual-quality-process.md)).
 
 ### Labels
-- Ticker, then change %, on every tile big enough to hold them; name and price added as
-  space allows. Font size scales with tile size between a minimum and maximum.
-- Tiles too small for text show nothing until hovered or focused; the tooltip shows the full
-  detail including session and price age.
-
-### Grouping (Proposed)
-- Default: **by sector**, with a switch to **no grouping**. Grouping keeps related stocks
-  together and gives the eye landmarks, as in finviz. Awaiting owner confirmation; tracked in
-  [vision and scope](../product/vision-and-scope.md).
+- Ticker, then change %, on every tile big enough to hold them; name and price added as space
+  allows. Font size scales with tile size between a minimum and maximum. Text is never rotated.
+- Tiles too small for text show nothing until hovered or focused; the tooltip shows full detail
+  including session and price age.
 
 ## Consequences
 
-- The backend must supply market cap, sector, currency and a USD exchange rate alongside
-  quotes ([ADR 0003](0003-market-data-provider-adapters.md), `CompanyProfileCache`).
-- Every tile needs a stable minimum readable size in equal mode on small screens; the
-  frontend engineer defines it during the first build.
+- The backend must supply market cap, sector, currency, a USD exchange rate, and the session
+  of each quote ([ADR 0003](0003-market-data-provider-adapters.md), `CompanyProfileCache`).
+- Sectors must come from **one taxonomy** across exchanges; TASE's own sector classification
+  has to be mapped onto it. Finding a free sector source for TASE is part of the M1 spike.
+- Equal view needs a minimum readable tile size on small screens; the frontend engineer sets it
+  during the first build.

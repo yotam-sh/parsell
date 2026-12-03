@@ -17,7 +17,7 @@ Statuses: **Proposed** (written, awaiting owner confirmation or a spike result),
 | [0005](0005-frontend-svelte-dom-treemap.md) | Frontend: Svelte 5, TypeScript, DOM-rendered treemap | Accepted | 2026-12-03 |
 | [0006](0006-identity-passkeys-and-invites.md) | Identity: passkeys, chosen usernames, invite codes | Accepted | 2026-12-03 |
 | [0007](0007-routes-guest-board-and-visibility.md) | Routes, the guest board, and per-map visibility | Accepted | 2026-12-03 |
-| [0008](0008-treemap-sizing-and-color.md) | Treemap sizing, grouping and color | Accepted (grouping proposed) | 2026-12-03 |
+| [0008](0008-treemap-sizing-and-color.md) | Treemap views, sizing and color | Accepted | 2026-12-03 |
 | [0009](0009-deployment-truenas-cloudflare.md) | Deployment: one container on TrueNAS SCALE behind Cloudflare Tunnel | Accepted | 2026-12-03 |
 | [0010](0010-visual-quality-process.md) | Visual quality through the cook loop | Accepted | 2026-12-03 |
 | [0011](0011-git-workflow.md) | Git workflow: branches, meaningful commits, rebase merges | Accepted | 2026-12-03 |

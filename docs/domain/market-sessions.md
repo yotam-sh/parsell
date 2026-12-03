@@ -9,6 +9,9 @@ quote shown in the UI carries both ([ADR 0003](../decisions/0003-market-data-pro
 
 `TradingSession` has five values: `PRE_MARKET`, `REGULAR`, `POST_MARKET`, `OVERNIGHT`, `CLOSED`.
 
+Each instrument's session is determined by its **own** exchange's calendar, so one board can
+show tiles in different sessions at the same moment.
+
 ### United States (NYSE `XNYS`, Nasdaq `XNAS`, NYSE Arca `ARCX`, and others), New York time
 
 | Session | Hours (America/New_York) | Notes |
@@ -59,25 +62,28 @@ designed delay) is shown as stale. Users must be able to tell "delayed by design
 
 Tile color is the percentage change from a baseline close to the latest price.
 
-**Proposed definition (owner to confirm):** the baseline is the **most recent completed
-regular-session close** before the latest price.
+**Definition (accepted 2026-12-03):** while a session is trading, the baseline is the **most
+recent completed regular-session close** before the latest price. While the instrument's
+market is closed, the tile shows the **last regular session's move**.
 
-| When | Latest price from | Baseline | What the color shows |
-|---|---|---|---|
-| Regular session, day D | Regular | Close of D-1 | The day's move, as on finviz |
-| Post-market, day D | Post-market | Close of D | The after-hours reaction only (earnings releases stand out) |
-| Overnight, evening of D | Overnight | Close of D | Continues the after-hours move |
-| Pre-market, day D+1 | Pre-market | Close of D | The move since yesterday's close |
-| Market closed (weekend) | Last regular close | The close before it | The last session's move |
+| When | Latest price from | Baseline | What the color shows | Presentation ([ADR 0008](../decisions/0008-treemap-sizing-and-color.md)) |
+|---|---|---|---|---|
+| Regular session, day D | Regular | Close of D-1 | The day's move, as on finviz | Full strength |
+| Post-market, day D | Post-market | Close of D | The after-hours reaction only (earnings releases stand out) | Dimmed, sunset icon |
+| Overnight, evening of D | Overnight | Close of D | Continues the after-hours move | Dimmed, moon icon |
+| Pre-market, day D+1 | Pre-market | Close of D | The move since yesterday's close | Dimmed, sunrise icon |
+| Closed (weekend, holiday) | Last regular close | The close before it | The last regular session's move | Dimmed, no icon |
 
 Why this definition: extended-hours sessions are where earnings and news reactions happen,
-and they are invisible if the after-hours move is blended into the day's move. The cost is one
-visible reset at 16:00 New York time, when the baseline becomes the day's close. The day's
-regular-session change remains available in the tooltip. The alternative (baseline = close
-before the current *trading day*, so post-market shows day move plus after-hours) avoids the
-16:00 reset but resets at 20:00 instead and hides after-hours reactions.
+and they are invisible if the after-hours move is blended into the day's move. Dimming every
+non-regular state makes it obvious that main hours are off, and the icon says which session
+the price comes from. When nothing trades, the most meaningful summary is how the last
+regular session ended. The day's regular-session change is always available in the tooltip.
 
-TASE has no extended sessions, so its baseline is always the previous trading day's close.
+TASE has no extended sessions, so its tiles are either full strength (regular session) or
+dimmed without an icon (closed), and its baseline is the previous trading day's close. On a
+mixed board during US regular hours (evening in Israel), TASE tiles are dimmed while US tiles
+are at full strength, which is exactly the situation the dimming exists to communicate.
 
 ## Identifiers and currencies
 

@@ -30,9 +30,9 @@ personal use (see [ADR 0002](../decisions/0002-product-scope.md) and
 ## Core experience
 
 1. **Arrive.** The homepage is the treemap. No sign-up wall, no splash screen.
-2. **Read at a glance.** Tile area shows company size (or equal sizes, one click away);
-   tile color shows the move since the previous close; each tile states its session and
-   how fresh its price is.
+2. **Read at a glance.** Two views, one switch: by sector (tile area shows company size) or
+   equal tiles. Tile color shows the move since the previous close; outside regular hours
+   tiles dim and show a session icon; each tile states how fresh its price is.
 3. **Make it yours.** One button adds a stock, with a search that spans exchanges.
    Tiles can be removed. Guests can do all of this before having an account.
 4. **Keep it.** "Save" leads to sign-up with a chosen name and a passkey. The board the
@@ -70,5 +70,6 @@ Tracked here until they are decided and moved into an ADR.
 
 | Question | Proposed default | Status |
 |---|---|---|
-| How are tiles grouped on a mixed board? | By sector, toggle to none | Proposed in [ADR 0008](../decisions/0008-treemap-sizing-and-color.md), owner to confirm |
+| How are tiles grouped on a mixed board? | Two views: by sector (market-cap sized) or equal (ungrouped) | Decided 2026-12-03, [ADR 0008](../decisions/0008-treemap-sizing-and-color.md) |
+| How do tiles look outside regular hours? | Dimmed fill; sunrise, sunset and moon icons for pre-market, post-market and overnight | Decided 2026-12-03, [ADR 0008](../decisions/0008-treemap-sizing-and-color.md) |
 | Which stocks make up the guest example board? | Large US names plus well-known Tel Aviv stocks, about 20 | To decide in milestone M3 |
