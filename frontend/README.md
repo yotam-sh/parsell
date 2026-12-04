@@ -106,15 +106,23 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
 - **Sample data**: when `/api/health` reports `data_mode: "fixtures"`, a persistent banner says
   "Sample data, not real prices."
 - **Connection**: while the socket reconnects, a notice says live prices are paused.
+- **Unknown instruments**: a saved stock the server returns no profile for, or one the live
+  stream reports as unknown, is hidden for this visit and stays on the saved board; a notice
+  offers "Remove from board", and only that removes it. Today's contract cannot tell "unknown"
+  from "no price right now" (a provider gap); a backend contract follow-up will separate them,
+  after which only truly unknown instruments need the notice.
 
 ## Keyboard and screen readers
 
 Every tile is a button named with its ticker, name, change and baseline, price, session and
 price status. Hover or focus shows the details tooltip (`aria-describedby`). Enter, Space or the
 context-menu key opens the tile menu (details and "Remove"); Escape closes it and returns focus.
-Delete or Backspace removes the focused tile, with Undo. "Add a stock" opens a modal dialog with
-an ARIA combobox: arrows move through results, Enter adds, Escape closes; focus then moves to
-the new tile.
+Delete or Backspace removes the focused tile; focus moves to the tile that took its place, a
+live region announces the removal, and Control+Z (Command+Z on a Mac) or the notice's Undo
+button puts it back. Notices have no time limit (WCAG 2.2.1): they stay until dismissed or
+replaced. A sector's "*" is a button that opens its explanation. "Add a stock" opens a modal
+dialog with an ARIA combobox: arrows move through results, Enter adds, Escape closes; focus then
+moves to the new tile.
 
 ## Motion
 

@@ -64,8 +64,14 @@ The decision stands; the first build fills in how the guest board is kept:
   first add or remove, their own list (instrument identifiers in board order) and view are
   saved in `localStorage` under `parsell.guestBoard.v1`. A "Reset to the example board" action
   returns to following the example.
-- Saved identifiers the server no longer knows, and instruments the live stream reports as
-  unknown, are removed with a notice rather than shown as empty tiles.
+- Saved identifiers the server returns no profile for, and instruments the live stream reports
+  as unknown, are **hidden for this visit**, never deleted: with live providers a brief gap
+  looks the same as an unknown instrument, and a guest must not lose stocks to it. A notice
+  names them and offers "Remove from board"; only that explicit action changes the saved board.
+  Hidden stocks keep their place in the saved order and count toward the limit. (A backend
+  contract follow-up will tell "unknown" apart from "no price right now".)
+- Notices stay until dismissed or replaced (no time limit, WCAG 2.2.1). After a removal,
+  Undo is offered in the notice and by Control+Z (Command+Z on a Mac), and announced.
 - At the guest limit the add-stock dialog explains the limit instead of searching.
 - The page says "Changes are saved in this browser only." The Save button and sign-up arrive
   with accounts in milestone M5; no placeholder button is shown before then.
