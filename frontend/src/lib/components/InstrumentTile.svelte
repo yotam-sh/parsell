@@ -273,8 +273,9 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	}
 
 	/*
-	 * Status cues, in the tile's text color (at least 4.5:1 on the fill). Inside the 4 px text
-	 * padding, so they never cover a label.
+	 * Status cues, in the tile's text color (at least 4.5:1 on the fill). The dashed edge sits in
+	 * the 4 px padding; the corner mark (5 to 10 px) can reach past it into the top-right corner,
+	 * where centered labels rarely reach, so it does not cover them in practice.
 	 */
 	.status-cue {
 		position: absolute;

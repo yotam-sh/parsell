@@ -48,6 +48,7 @@ the stock back.
 	import BoardLegend from './BoardLegend.svelte';
 	import EqualTileGrid from './EqualTileGrid.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
+	import { isTextEntryElement } from './keyboardTargets.ts';
 	import SectorTreemap from './SectorTreemap.svelte';
 	import TileDetails from './TileDetails.svelte';
 	import TileMenu from './TileMenu.svelte';
@@ -280,17 +281,11 @@ the stock back.
 		notice.action?.run();
 	}
 
-	function isTextEntryElement(target: EventTarget | null): boolean {
-		if (target instanceof HTMLInputElement) {
-			return !['radio', 'checkbox', 'button', 'submit'].includes(target.type);
-		}
-		return (
-			target instanceof HTMLTextAreaElement ||
-			(target instanceof HTMLElement && target.isContentEditable)
-		);
-	}
-
-	/** Control+Z (Command+Z on a Mac) undoes the latest removal still offering Undo. */
+	/**
+	 * Control+Z (Command+Z on a Mac) anywhere on the page undoes the latest removal still
+	 * offering Undo, except in text fields (they keep their own undo) and while the modal add
+	 * dialog is open.
+	 */
 	function handleUndoShortcut(event: KeyboardEvent) {
 		const isUndoShortcut =
 			(event.ctrlKey || event.metaKey) &&
