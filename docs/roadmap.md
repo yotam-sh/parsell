@@ -11,7 +11,8 @@ parallel because the frontend starts against mocked quotes.
 | M3 | Frontend core | frontend engineer | SvelteKit app; squarified DOM treemap; live updates; add-stock search; guest board in `localStorage`; view switch (by sector / equal); dimmed off-hours tiles with session icons; meets performance budgets with neutral styling | In review: built on `feat/frontend-core` against fixture mode; budgets measured ([frontend README](../frontend/README.md#performance-budgets-adr-0005)): bundle, time to visible and tick met, re-layout at 200 tiles drops about one frame per change. FastAPI does not serve the build yet |
 | M4 | Visual pass 1 | frontend engineer, critics, owner | Owner picks references; cook loop (cap about 3 hours) reaches 9/10 per dimension on the treemap and add-stock flow; owner approves screenshots | References picked (3); waits for M3 |
 | M5 | Accounts and maps | lead | Passkey sign-up and sign-in, invite codes, recovery codes, maps with visibility, guest board becomes first map on sign-up, routes per [ADR 0007](decisions/0007-routes-guest-board-and-visibility.md); short cook pass on account screens | Not started |
-| M6 | First deploy | lead, steward | Docker image via CI to GitHub Container Registry; Portainer stack with `cloudflared` on TrueNAS SCALE, updated by Git polling; backups by ZFS snapshot; install guide | Not started |
+| M6 | First deploy | lead, steward | Docker image via CI to GitHub Container Registry; Portainer stack with `cloudflared` on TrueNAS SCALE, updated by Git polling; FastAPI serves
+the built frontend with a single-page-app fallback and compression; backups by ZFS snapshot; install guide | Not started |
 
 ## After launch (unordered)
 
