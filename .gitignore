@@ -28,7 +28,7 @@ htmlcov/
 
 # --- Node (frontend) -------------------------------------------------------
 node_modules/
-frontend/dist/
+frontend/build/
 frontend/.svelte-kit/
 .vite/
 
