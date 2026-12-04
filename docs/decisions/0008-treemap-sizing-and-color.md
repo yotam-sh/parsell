@@ -111,6 +111,21 @@ whatever values are chosen:
   Ticker text runs from 11 to 34 px, other lines from 10 to 20 px.
 - **Sector headers** appear only on groups at least 64 px wide and 2.5 header heights tall;
   smaller groups show none (the tooltip names the sector). The header's change is weighted by
-  the same area weight as the tiles (market cap, or the median stand-in).
+  the same area weight as the tiles (see the square-root amendment below).
 - **Equal view:** the smallest tile is 88 by 64 px; below that the grid scrolls. Tiles are at
   most square, so a short board does not stretch into slivers.
+
+## Amendment (2026-12-04): area by the square root of market cap
+
+The first build showed that linear market-cap sizing hides the stocks Parsell exists to mix:
+next to a USD 4 trillion company, a USD 26 billion Tel Aviv company is a sliver (about 1/150 of
+the area). The owner decided that in the By sector view **tile area is proportional to the
+square root of market cap**: order is preserved (a bigger company always gets a bigger tile),
+the range is compressed (about 1/12 instead of 1/150), and tooltips still show the real market
+cap. The median stand-in for unknown market caps is the median of these weights.
+
+**Sector headers** show the average move of the tiles in the sector, weighted by the same
+area weights, which is the average of what the viewer sees (owner decision). When a sector mixes
+open and closed markets (for example US banks trading while Tel Aviv banks are closed), the
+number is marked with an asterisk and its tooltip says that closed markets count with their
+last session's move.

@@ -1,7 +1,7 @@
 /**
  * The By sector view's layout (ADR 0008): instruments grouped by sector, tile area
- * proportional to market cap in US dollars, arranged by `d3-hierarchy`'s squarified treemap
- * so tiles stay close to square and labels stay readable.
+ * proportional to the square root of market cap in US dollars, arranged by `d3-hierarchy`'s
+ * squarified treemap so tiles stay close to square and labels stay readable.
  *
  * Only the layout maths comes from d3; rendering is DOM tiles (ADR 0005).
  */
@@ -38,6 +38,17 @@ function isKnownMarketCap(marketCapUsd: number | null): marketCapUsd is number {
 	return marketCapUsd !== null && Number.isFinite(marketCapUsd) && marketCapUsd > 0;
 }
 
+/**
+ * A tile's area weight for a known market cap: its square root (owner decision 2026-12-04,
+ * ADR 0008 amendment). Bigger companies still get bigger tiles, but the range is compressed:
+ * on a board mixing a $4T company with a $26B one, the smaller tile is about 1/13 of the
+ * larger instead of 1/150, so every stock the user chose stays readable. Tooltips still show
+ * the real market cap.
+ */
+export function areaWeightForMarketCap(marketCapUsd: number): number {
+	return Math.sqrt(marketCapUsd);
+}
+
 /** Median of a non-empty list of numbers. */
 export function medianOf(values: readonly number[]): number {
 	const sorted = [...values].sort((first, second) => first - second);
@@ -48,23 +59,25 @@ export function medianOf(values: readonly number[]): number {
 }
 
 /**
- * Each instrument's area weight: its USD market cap, or the board's median market cap when
- * unknown (ETFs, data gaps). The median keeps the user's choice visible instead of hiding the
- * tile or shrinking it to nothing; the tooltip then says the size is estimated (ADR 0008).
- * When no market cap on the board is known, every tile gets the same weight.
+ * Each instrument's area weight: `areaWeightForMarketCap` of its USD market cap, or the board's
+ * median weight when the cap is unknown (ETFs, data gaps). The median keeps the user's choice
+ * visible instead of hiding the tile or shrinking it to nothing; the tooltip then says the size
+ * is estimated (ADR 0008). When no market cap on the board is known, every tile gets the same
+ * weight.
  */
 export function resolveTileAreaWeights(
 	instruments: readonly TreemapInstrument[]
 ): Map<InstrumentId, TileAreaWeight> {
-	const knownMarketCaps = instruments
+	const knownAreaWeights = instruments
 		.map((instrument) => instrument.market_cap_usd)
-		.filter(isKnownMarketCap);
-	const fallbackWeight = knownMarketCaps.length > 0 ? medianOf(knownMarketCaps) : 1;
+		.filter(isKnownMarketCap)
+		.map(areaWeightForMarketCap);
+	const fallbackWeight = knownAreaWeights.length > 0 ? medianOf(knownAreaWeights) : 1;
 	return new Map(
 		instruments.map((instrument) => [
 			instrument.instrument_id,
 			isKnownMarketCap(instrument.market_cap_usd)
-				? { areaWeight: instrument.market_cap_usd, sizeEstimated: false }
+				? { areaWeight: areaWeightForMarketCap(instrument.market_cap_usd), sizeEstimated: false }
 				: { areaWeight: fallbackWeight, sizeEstimated: true }
 		])
 	);
@@ -129,7 +142,7 @@ interface LayoutDatum<Instrument> {
  *
  * Groups and tiles are ordered largest first, ties broken by board order, so the layout is
  * deterministic: the same board and size always give the same picture. Price ticks never move
- * tiles because area depends on market cap only.
+ * tiles because area depends on market cap only, never on price.
  */
 export function layoutTreemapTiles<Instrument extends TreemapInstrument>(
 	instruments: readonly Instrument[],
@@ -214,8 +227,8 @@ export function layoutTreemapTiles<Instrument extends TreemapInstrument>(
 }
 
 /**
- * A sector's combined change, weighted by the same area weights the tiles use (market cap,
- * or the median stand-in), over members that have a price. `null` when none has one yet.
+ * A sector's combined change, weighted by the same area weights the tiles use, over members
+ * that have a price: the average of what the viewer sees. `null` when none has one yet.
  */
 export function computeWeightedGroupChangePercent(
 	members: readonly { areaWeight: number; changePercent: number | undefined }[]
@@ -228,4 +241,32 @@ export function computeWeightedGroupChangePercent(
 		totalWeight += member.areaWeight;
 	}
 	return totalWeight > 0 ? weightedSum / totalWeight : null;
+}
+
+/** A sector header's number, and whether it blends markets that are open with closed ones. */
+export interface GroupChangeSummary {
+	changePercent: number | null;
+	mixesOpenAndClosedMarkets: boolean;
+}
+
+/**
+ * Summarize a sector for its header (owner decision 2026-12-04): the area-weighted average of
+ * the moves its tiles show, plus whether that average mixes open markets with closed ones (a
+ * closed market contributes its last session's move), so the header can say so.
+ */
+export function summarizeGroupChange(
+	members: readonly {
+		areaWeight: number;
+		changePercent: number | undefined;
+		/** `undefined` while the member has no quote yet. */
+		marketIsOpen: boolean | undefined;
+	}[]
+): GroupChangeSummary {
+	const pricedMembers = members.filter((member) => member.changePercent !== undefined);
+	const hasOpenMarket = pricedMembers.some((member) => member.marketIsOpen === true);
+	const hasClosedMarket = pricedMembers.some((member) => member.marketIsOpen === false);
+	return {
+		changePercent: computeWeightedGroupChangePercent(members),
+		mixesOpenAndClosedMarkets: hasOpenMarket && hasClosedMarket
+	};
 }

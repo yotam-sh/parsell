@@ -7,6 +7,8 @@ import {
 	medianOf,
 	OTHER_GROUP_NAME,
 	resolveTileAreaWeights,
+	summarizeGroupChange,
+	areaWeightForMarketCap,
 	sectorGroupNameFor,
 	type PositionedTile,
 	type TreemapLayoutOptions
@@ -72,11 +74,11 @@ describe('medianOf', () => {
 });
 
 describe('resolveTileAreaWeights', () => {
-	it('sizes known market caps as themselves and unknown ones at the board median, marked estimated', () => {
+	it('sizes known market caps by their square root and unknown ones at the board median, marked estimated', () => {
 		const weights = resolveTileAreaWeights(mixedBoard);
-		expect(weights.get('XNAS:AAPL')).toEqual({ areaWeight: 4e12, sizeEstimated: false });
-		// Known caps: 4e12, 3e12, 8e11, 3e10, 5e10, median 8e11.
-		expect(weights.get('ARCX:SPY')).toEqual({ areaWeight: 8e11, sizeEstimated: true });
+		expect(weights.get('XNAS:AAPL')).toEqual({ areaWeight: Math.sqrt(4e12), sizeEstimated: false });
+		// Known caps: 4e12, 3e12, 8e11, 3e10, 5e10; the median weight is the square root of 8e11.
+		expect(weights.get('ARCX:SPY')).toEqual({ areaWeight: Math.sqrt(8e11), sizeEstimated: true });
 	});
 
 	it('treats zero, negative and non-finite caps as unknown', () => {
@@ -85,8 +87,8 @@ describe('resolveTileAreaWeights', () => {
 			buildProfile({ instrument_id: 'XNAS:BBB', market_cap_usd: 0 }),
 			buildProfile({ instrument_id: 'XNAS:CCC', market_cap_usd: Number.NaN })
 		]);
-		expect(weights.get('XNAS:BBB')).toEqual({ areaWeight: 100, sizeEstimated: true });
-		expect(weights.get('XNAS:CCC')).toEqual({ areaWeight: 100, sizeEstimated: true });
+		expect(weights.get('XNAS:BBB')).toEqual({ areaWeight: 10, sizeEstimated: true });
+		expect(weights.get('XNAS:CCC')).toEqual({ areaWeight: 10, sizeEstimated: true });
 	});
 
 	it('gives every tile the same weight when no market cap is known', () => {
@@ -143,9 +145,10 @@ describe('layoutTreemapTiles', () => {
 		const { tiles } = layoutTreemapTiles(mixedBoard, LAYOUT_OPTIONS);
 		const appleToMicrosoft =
 			areaOf(tileFor(tiles, 'XNAS:AAPL')) / areaOf(tileFor(tiles, 'XNAS:MSFT'));
-		// Gaps, headers and pixel rounding blur the ratio slightly; 4:3 must still hold closely.
-		expect(appleToMicrosoft).toBeGreaterThan(1.2);
-		expect(appleToMicrosoft).toBeLessThan(1.45);
+		// Area follows the square root of market cap: sqrt(4/3) is about 1.155. Gaps, headers and
+		// pixel rounding blur the ratio slightly; it must still hold closely.
+		expect(appleToMicrosoft).toBeGreaterThan(1.07);
+		expect(appleToMicrosoft).toBeLessThan(1.25);
 	});
 
 	it('sizes an unknown market cap like the board median and reports it as estimated', () => {
@@ -153,7 +156,7 @@ describe('layoutTreemapTiles', () => {
 		const etfTile = tileFor(tiles, 'ARCX:SPY');
 		expect(etfTile.sizeEstimated).toBe(true);
 		expect(tileFor(tiles, 'XNAS:AAPL').sizeEstimated).toBe(false);
-		// Median is JPM's 8e11, so SPY's tile is about JPM's size.
+		// The median weight is JPM's (square root of 8e11), so SPY's tile is about JPM's size.
 		const ratio = areaOf(etfTile) / areaOf(tileFor(tiles, 'XNYS:JPM'));
 		expect(ratio).toBeGreaterThan(0.75);
 		expect(ratio).toBeLessThan(1.35);
@@ -228,5 +231,46 @@ describe('computeWeightedGroupChangePercent', () => {
 		expect(
 			computeWeightedGroupChangePercent([{ areaWeight: 1, changePercent: undefined }])
 		).toBeNull();
+	});
+});
+
+describe('areaWeightForMarketCap', () => {
+	it('compresses the range so a small company stays readable next to a mega-cap', () => {
+		// $4T against $26B: about 154 times in market cap, about 12.4 times in area.
+		const ratio = areaWeightForMarketCap(4e12) / areaWeightForMarketCap(2.6e10);
+		expect(ratio).toBeCloseTo(Math.sqrt(4e12 / 2.6e10), 6);
+		expect(ratio).toBeLessThan(13);
+	});
+});
+
+describe('summarizeGroupChange', () => {
+	it('averages the moves shown and flags a mix of open and closed markets', () => {
+		const summary = summarizeGroupChange([
+			{ areaWeight: 3, changePercent: 2, marketIsOpen: true },
+			{ areaWeight: 1, changePercent: -2, marketIsOpen: false }
+		]);
+		expect(summary.changePercent).toBe(1);
+		expect(summary.mixesOpenAndClosedMarkets).toBe(true);
+	});
+
+	it('does not flag a sector whose markets are all open, or all closed', () => {
+		const allOpen = summarizeGroupChange([
+			{ areaWeight: 1, changePercent: 1, marketIsOpen: true },
+			{ areaWeight: 1, changePercent: 3, marketIsOpen: true }
+		]);
+		const allClosed = summarizeGroupChange([
+			{ areaWeight: 1, changePercent: 1, marketIsOpen: false },
+			{ areaWeight: 1, changePercent: undefined, marketIsOpen: undefined }
+		]);
+		expect(allOpen.mixesOpenAndClosedMarkets).toBe(false);
+		expect(allClosed.mixesOpenAndClosedMarkets).toBe(false);
+	});
+
+	it('ignores members without a quote when deciding whether markets are mixed', () => {
+		const summary = summarizeGroupChange([
+			{ areaWeight: 1, changePercent: 1, marketIsOpen: true },
+			{ areaWeight: 1, changePercent: undefined, marketIsOpen: undefined }
+		]);
+		expect(summary.mixesOpenAndClosedMarkets).toBe(false);
 	});
 });
