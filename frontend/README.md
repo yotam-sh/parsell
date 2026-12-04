@@ -39,16 +39,19 @@ npm ci
 
 ## Run with the backend
 
-Two terminals. The backend in fixture mode (sample data, no keys), from `../backend`:
+Two terminals. The backend in fixture mode (sample data, no keys), from `../backend`, with
+`PARSELL_DATA_MODE=fixtures` in the repository's `.env` (works in every shell; see the
+[backend README](../backend/README.md#run) for setting it per session instead):
 
 ```sh
 uv sync
-PARSELL_DATA_MODE=fixtures uv run uvicorn parsell.app:create_app --factory --port 8000
+uv run uvicorn parsell.app:create_app --factory --port 8000
 ```
 
 Add `PARSELL_FIXTURE_SCENARIO=us_post_market` (or `israel_morning`, `us_pre_market`,
-`us_regular`, `weekend`) to see each session state, and `PARSELL_FIXTURE_TICK_INTERVAL_SECONDS=0`
-to freeze prices. Then the frontend, from here:
+`us_regular`, `weekend`) to `.env` to see each session state, and
+`PARSELL_FIXTURE_TICK_INTERVAL_SECONDS=0` to freeze prices; restart the backend after a change.
+Then the frontend, from here (`npm install` once first):
 
 ```sh
 npm run dev

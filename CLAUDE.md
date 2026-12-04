@@ -43,7 +43,7 @@ Backend, from `backend/` (details in [backend/README.md](backend/README.md)):
 | Task | Command |
 |---|---|
 | Install | `uv sync` |
-| Run (fixture data) | `PARSELL_DATA_MODE=fixtures uv run uvicorn parsell.app:create_app --factory --reload` |
+| Run (fixture data) | `uv run uvicorn parsell.app:create_app --factory --reload`, with `PARSELL_DATA_MODE=fixtures` in the repo's `.env` (works in every shell; the owner develops on Windows cmd, where `VAR=value cmd` syntax fails) |
 | Lint, format, types, tests | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest` |
 | Export API schema for the frontend | `uv run parsell export-openapi <path>` |
 

@@ -30,18 +30,34 @@ uv sync
 ## Run
 
 `PARSELL_DATA_MODE` is required (no default, so sample prices are never served by accident).
-Put it in the repository's `.env` (see `../.env.example`) or pass it inline:
+The simplest way, which works in every shell, is one line in the repository's `.env` (see
+`../.env.example`); the backend reads it automatically:
+
+```text
+PARSELL_DATA_MODE=fixtures
+```
+
+Then, from this directory:
 
 ```sh
-PARSELL_DATA_MODE=fixtures uv run uvicorn parsell.app:create_app --factory --reload
+uv run uvicorn parsell.app:create_app --factory --reload
 ```
+
+To set it for one session instead, the syntax depends on the shell:
+
+| Shell | Command |
+|---|---|
+| bash, zsh, Git Bash | `PARSELL_DATA_MODE=fixtures uv run uvicorn parsell.app:create_app --factory --reload` |
+| Windows cmd | `set PARSELL_DATA_MODE=fixtures` then `uv run uvicorn parsell.app:create_app --factory --reload` |
+| PowerShell | `$env:PARSELL_DATA_MODE = "fixtures"` then `uv run uvicorn parsell.app:create_app --factory --reload` |
 
 The API listens on `http://127.0.0.1:8000`; interactive docs at `/api/docs`.
 **Fixture mode** serves illustrative sample prices with simulated ticks, never real market
 data; the server logs a warning at startup and `/api/health` reports the mode so the
 frontend can say so.
 
-Simulate another moment of the trading week, or freeze prices for screenshots:
+Simulate another moment of the trading week, or freeze prices for screenshots (bash syntax;
+on Windows put the same variables in `.env`, or use `set` / `$env:` as above):
 
 ```sh
 PARSELL_DATA_MODE=fixtures PARSELL_FIXTURE_SCENARIO=us_post_market \
