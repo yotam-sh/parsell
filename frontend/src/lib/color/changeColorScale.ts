@@ -150,6 +150,8 @@ export interface TileColors {
 	fillHex: string;
 	textHex: string;
 	textContrastRatio: number;
+	/** Whether the text is the light or the dark text color (shading may only darken light). */
+	textTone: 'light' | 'dark';
 	statusBadgeBackingHex: string;
 	statusBadgeTextHex: string;
 	statusBadgeTextContrastRatio: number;
@@ -168,6 +170,7 @@ function buildTileColors(fill: OklchColor): TileColors {
 		fillHex: formatOklchAsHex(fill),
 		textHex: formatOklchAsHex(text),
 		textContrastRatio: measureContrastRatio(fill, text),
+		textTone: text === LIGHT_TEXT_COLOR ? 'light' : 'dark',
 		statusBadgeBackingHex: formatOklchAsHex(statusBadgeBacking),
 		statusBadgeTextHex: formatOklchAsHex(statusBadgeText),
 		statusBadgeTextContrastRatio: measureContrastRatio(statusBadgeBacking, statusBadgeText)

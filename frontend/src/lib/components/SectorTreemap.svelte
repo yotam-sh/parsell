@@ -108,7 +108,7 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 					: resolveChangeTextHex(Number(summary.changePercent.toFixed(2)), paletteName)}
 			{@const headerFit = fitSectorHeader({
 				width: group.width,
-				nameLength: group.groupName.length,
+				name: group.groupName,
 				changeTextLength: changeText.length + (summary.mixesOpenAndClosedMarkets ? 1 : 0),
 				fontPx: GROUP_HEADER_FONT_PX
 			})}
@@ -119,7 +119,7 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 				style:width="{group.width}px"
 				style:height="{GROUP_HEADER_HEIGHT_PX}px"
 			>
-				<span class="sector-name">{group.groupName}</span>
+				<span class="sector-name">{headerFit.label}</span>
 				{#if !headerFit.showChange}
 					<!-- Too narrow for the change beside the name: the name alone reads better. -->
 				{:else if summary.mixesOpenAndClosedMarkets}

@@ -367,7 +367,7 @@ page behind it inert; the parent returns focus to where it was when the palette 
 	.search-input {
 		flex: 1;
 		min-width: 0;
-		height: 2.75rem;
+		height: 3rem;
 		padding: 0;
 		border: 0;
 		background: transparent;
@@ -418,7 +418,7 @@ page behind it inert; the parent returns focus to where it was when the palette 
 		background: var(--card-background-color);
 		color: var(--text-muted-color);
 		font: inherit;
-		font-size: 0.6875rem;
+		font-size: 0.75rem;
 		font-weight: 500;
 		line-height: 1.3;
 		text-align: center;

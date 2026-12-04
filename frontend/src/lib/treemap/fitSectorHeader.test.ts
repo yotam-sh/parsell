@@ -2,27 +2,44 @@ import { describe, expect, it } from 'vitest';
 import { fitSectorHeader } from './fitSectorHeader.ts';
 
 describe('fitSectorHeader', () => {
-	it('shows the change beside the name in a wide group', () => {
+	it('shows the full name and the change in a wide group', () => {
 		expect(
-			fitSectorHeader({ width: 560, nameLength: 22, changeTextLength: 7, fontPx: 13 }).showChange
-		).toBe(true);
+			fitSectorHeader({
+				width: 560,
+				name: 'Information Technology',
+				changeTextLength: 7,
+				fontPx: 13
+			})
+		).toEqual({ label: 'Information Technology', showChange: true });
 	});
 
-	it('shows the change when a short name fits whole beside it', () => {
+	it('shortens a long name before giving up the change', () => {
 		expect(
-			fitSectorHeader({ width: 120, nameLength: 6, changeTextLength: 6, fontPx: 13 }).showChange
-		).toBe(true);
+			fitSectorHeader({
+				width: 200,
+				name: 'Communication Services',
+				changeTextLength: 6,
+				fontPx: 13
+			})
+		).toEqual({ label: 'Communication', showChange: true });
+	});
+
+	it('keeps a short name whole beside its change', () => {
+		expect(
+			fitSectorHeader({ width: 120, name: 'Energy', changeTextLength: 6, fontPx: 13 })
+		).toEqual({ label: 'Energy', showChange: true });
 	});
 
 	it('drops the change rather than squeeze the name to a letter', () => {
 		expect(
-			fitSectorHeader({ width: 85, nameLength: 11, changeTextLength: 7, fontPx: 13 }).showChange
-		).toBe(false);
+			fitSectorHeader({ width: 85, name: 'Health Care', changeTextLength: 7, fontPx: 13 })
+		).toEqual({ label: 'Health Care', showChange: false });
 	});
 
 	it('has no change to show before the first quotes arrive', () => {
 		expect(
-			fitSectorHeader({ width: 560, nameLength: 11, changeTextLength: 0, fontPx: 13 }).showChange
+			fitSectorHeader({ width: 560, name: 'Health Care', changeTextLength: 0, fontPx: 13 })
+				.showChange
 		).toBe(false);
 	});
 });

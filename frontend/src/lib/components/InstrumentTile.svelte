@@ -114,6 +114,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	data-status={statusKind}
 	data-session={quote?.session ?? 'awaiting'}
 	data-motion={motionAllowed ? 'full' : 'reduced'}
+	data-text-tone={colors.textTone}
 	aria-label={accessibleLabel}
 	aria-describedby={isDescribed ? interactions.tooltipElementId : undefined}
 	aria-haspopup="dialog"
@@ -221,6 +222,14 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		transition:
 			background-color 400ms ease-out,
 			box-shadow var(--duration-quick) var(--ease-out);
+	}
+
+	/*
+	 * Shading for depth: the lower part of the tile darkens slightly. Only under light text,
+	 * where darkening can only raise the contrast the tests measure on the flat fill.
+	 */
+	.instrument-tile[data-text-tone='light'] {
+		background-image: linear-gradient(to bottom, transparent 30%, rgb(0 0 0 / 0.16));
 	}
 
 	.instrument-tile.compact {
