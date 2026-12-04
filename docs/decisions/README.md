@@ -23,4 +23,4 @@ clarification appended; see the [documentation process](../process/documentation
 | [0009](0009-deployment-truenas-cloudflare.md) | Deployment: Portainer stack on TrueNAS SCALE behind Cloudflare Tunnel | Accepted | 2026-12-03 |
 | [0010](0010-visual-quality-process.md) | Visual quality through the cook loop | Accepted | 2026-12-03 |
 | [0011](0011-git-workflow.md) | Git workflow: branches, meaningful commits, rebase merges | Accepted (amended 2026-12-03) | 2026-12-03 |
-| [0012](0012-free-tier-source-matrix.md) | Free-tier source matrix: Finnhub for US, Yahoo only where nothing else exists, Bank of Israel for FX | Proposed (awaiting owner) | 2026-12-03 |
+| [0012](0012-free-tier-source-matrix.md) | Free-tier source matrix: Finnhub for US, Bank of Israel for FX, a compliant Tel Aviv source by M2 | Accepted | 2026-12-03 |
