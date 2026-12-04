@@ -1,3 +1,4 @@
+import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-static';
 import { sveltekit } from '@sveltejs/kit/vite';
@@ -14,7 +15,15 @@ const apiProxy = {
 	'/api': { target: BACKEND_ORIGIN, ws: true }
 };
 
-export default defineConfig({
+export default defineConfig(({ command, mode }) => ({
+	define: {
+		// The performance harness ships only in the dev server and in builds made for measuring
+		// (VITE_PARSELL_PERFORMANCE_HARNESS=true); as a constant, `false` lets the bundler drop it.
+		__PARSELL_PERFORMANCE_HARNESS__: JSON.stringify(
+			command === 'serve' ||
+				loadEnv(mode, process.cwd(), 'VITE_').VITE_PARSELL_PERFORMANCE_HARNESS === 'true'
+		)
+	},
 	plugins: [
 		sveltekit({
 			compilerOptions: {
@@ -37,4 +46,4 @@ export default defineConfig({
 		setupFiles: ['./src/test-setup.ts'],
 		expect: { requireAssertions: true }
 	}
-});
+}));
