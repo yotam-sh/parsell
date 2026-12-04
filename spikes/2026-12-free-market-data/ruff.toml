@@ -1,0 +1,16 @@
+# Lint and format settings for this spike's scripts (the quality bar stated in README.md).
+# Kept here so `ruff check` and `ruff format` give the same result whether they run from the
+# repository root or from this directory: without it, ruff falls back to its defaults and
+# sorts `spike_common` as a third-party import when run from the root.
+#
+# `target-version` stays at ruff's default, as when the scripts were first checked: with
+# py314 the formatter rewrites `except (A, B):` into PEP 758's unparenthesized form, which
+# reads like Python 2's `except A, B` to most people.
+line-length = 120
+src = ["."]
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[lint.isort]
+known-first-party = ["spike_common"]
