@@ -24,7 +24,7 @@ board can show tiles in different sessions at the same moment.
 
 | Session | Hours (America/New_York) | Notes |
 |---|---|---|
-| Overnight | 20:00 to 04:00, starting Sunday to Thursday evenings | Alternative trading systems (BOATS, reported by [Databento](https://databento.com/blog/us-equities-overnight-trading) to have had about 90% of overnight volume in early 2026, plus Bruce and MOON) trade 20:00 to 04:00. From **Sunday 6 December 2026** Nasdaq and NYSE Arca also trade 21:00 to 04:00 (see below). A session that starts on the evening of day D belongs to trading day D+1. |
+| Overnight | 20:00 to 04:00, starting Sunday to Thursday evenings | Alternative trading systems (BOATS, reported by [Databento](https://databento.com/blog/us-equities-overnight-trading) to have had about 90% of overnight volume in early 2026, plus Bruce and MOON) trade 20:00 to 04:00. From **Sunday 6 December 2026** NYSE Arca also trades 21:00 to 04:00 (NYSE's FAQ), and Nasdaq reportedly does too (see below). A session that starts on the evening of day D belongs to trading day D+1. |
 | Pre-market | 04:00 to 09:30 | |
 | Regular | 09:30 to 16:00 | Early close at 13:00 on some days (for example the day after Thanksgiving, Christmas Eve) |
 | Post-market | 16:00 to 20:00 | |
@@ -38,7 +38,8 @@ board can show tiles in different sessions at the same moment.
   Monday), so they are **not on the consolidated tape in real time**: overnight prices come
   only from vendors licensed for BOATS's own feed. Source:
   [Blue Ocean FAQ](https://blueocean-tech.io/faq/).
-- **Exchange overnight sessions start Sunday 6 December 2026, 21:00.** NYSE Arca adds an
+- **NYSE Arca's overnight session starts Sunday 6 December 2026, 21:00; Nasdaq's
+  reportedly the same day.** NYSE Arca adds an
   Overnight Session from 21:00 to 04:00, Sunday to Thursday evenings, with a pause from 20:00
   to 21:00 for clearing and the trade-date roll; Early (04:00), Core (09:30) and Late
   (16:00 to 20:00) sessions are unchanged. Nasdaq targets the same schedule (reported by law-firm and press summaries, not checked against a Nasdaq notice). NYSE, NYSE

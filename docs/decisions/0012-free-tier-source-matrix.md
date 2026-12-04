@@ -36,8 +36,10 @@ that decide this record:
    an API key that comes only with paid plans (from USD 119 a month; display to users needs a
    Business plan), and it moved extended-hours equity feeds to Pyth Pro in June 2026. BOATS
    trades reach the consolidated tape only the next morning. From Sunday 6 December 2026,
-   Nasdaq and NYSE Arca run their own overnight sessions on the consolidated tape in real
-   time; whether Finnhub's free stream carries them is not yet known.
+   NYSE Arca runs its own overnight session on the consolidated tape in real time (NYSE's
+   extended-hours FAQ), and Nasdaq is reported by press and law-firm summaries to start the
+   same day (no Nasdaq notice was read); whether Finnhub's free stream carries these trades
+   is not yet known.
 4. **TASE prices: Yahoo is the only free source**, 15 minutes delayed, in agorot. Finnhub
    (HTTP 403), Twelve Data Basic (HTTP 404, "Pro or Venture plan"), Tiingo and Pyth have no
    free TASE prices, and TASE Data Hub's free products contain none.
@@ -57,7 +59,8 @@ that decide this record:
 ### Option A: Finnhub first for US, Tiingo as overflow, Yahoo only for TASE, Bank of Israel for FX
 Finnhub's stream and REST quotes are the only free US prices that were both fresh and
 permitted for API use at a useful rate; Tiingo's batch endpoint stretches the budget past
-Finnhub's 50 stream symbols; Yahoo fills the TASE gap nobody else fills. Cons: the stream's
+Finnhub's 50 stream symbols (a limit documented by third parties); Yahoo fills the TASE gap
+nobody else fills. Cons: the stream's
 venue coverage is partial (see Context), overnight stays empty, and Yahoo's terms prohibit
 automated access.
 
@@ -70,10 +73,10 @@ reference lists only.
 
 ### Option C: Tiingo first
 One request returns many tickers, but the free plan serves only IEX's own trades (IEX is a
-small share of US volume, per the kickoff research): in pre-market Apple's price was 38
-minutes old (measured). 50 requests per
-hour, no TASE, no fundamentals beyond the Dow 30, and a reported clause against storing data
-on the free plan. Good as overflow, not as the base.
+small share of US volume, per the kickoff research): in pre-market Apple's price was a
+median 5.1 minutes old and 44 minutes at worst (8 samples, measured). 50 requests per hour,
+no TASE, no fundamentals beyond the Dow 30, and a reported clause against storing data on
+the free plan. Good as overflow, not as the base.
 
 ### Option D: Yahoo for everything
 Broadest coverage (extended hours, TASE, sectors), but the terms prohibit automated access,
@@ -98,7 +101,7 @@ Option A **without Yahoo** (owner decision 1 below), with the matrix below. "Fre
 | Need | Exchange | Session | Chosen source | Fallback | Freshness label | Evidence |
 |---|---|---|---|---|---|---|
 | Quotes | US | Pre-market | Finnhub WebSocket trades | Tiingo `/iex` batch | `REAL_TIME` (stream); Tiingo `REAL_TIME` with old `priced_at` | Measured: stream lag about 0 s but sparse; Tiingo 1 to 31 min old |
-| Quotes | US | Regular | Finnhub WebSocket trades (first 50 watched symbols) | Finnhub `/quote` round robin, then Tiingo `/iex`, then Twelve Data `/quote` | `REAL_TIME`; Twelve Data `DELAYED`, `delay_minutes = 2` | Measured: stream 0.2 s, Tiingo 2 s, `/quote` 20 s; Twelve Data serves a 1-minute bar close at least 66 s old |
+| Quotes | US | Regular | Finnhub WebSocket trades (first 50 watched symbols; limit documented by third parties) | Finnhub `/quote` round robin, then Tiingo `/iex`, then Twelve Data `/quote` | `REAL_TIME`; Twelve Data `DELAYED`, `delay_minutes = 2` | Measured: stream 0.2 s, Tiingo 2 s, `/quote` 20 s; Twelve Data serves a 1-minute bar close at least 66 s old |
 | Quotes | US | Post-market | Finnhub WebSocket trades; otherwise the 16:00 close, shown stale | None free and permitted (Yahoo excluded, owner decisions 1 and 4) | `REAL_TIME` | Measured, one quiet evening: stream 5 trades in 12 min; `/quote`, Twelve Data and Tiingo held the close; Yahoo 87 s old |
 | Quotes | US | Overnight | **None free.** Last extended-hours price, shown stale | Finnhub stream if it carries exchange overnight trades from 7 December (to be measured); paid BOATS feed (owner) | n/a (stale by `priced_at`) | Pyth: HTTP 401 without paid key (measured); BOATS not on the tape in real time (documented) |
 | Quotes | US | Closed | Finnhub `/quote` (`c`, `pc`) once per session change | Twelve Data `/quote` | `END_OF_DAY` | Measured: `/quote` holds the 16:00 close |
@@ -167,8 +170,9 @@ overnight session keeps its last extended-hours price, carries `session = OVERNI
 shown as stale by its `priced_at` (dimmed with the moon icon, per ADR 0008, plus the stale
 marker). Two follow-ups can change this without a new architecture:
 
-1. **Measure Finnhub's stream from Monday 7 December 2026, 02:00 UTC**, when Nasdaq and NYSE
-   Arca start exchange overnight sessions reported to the consolidated tape in real time. If
+1. **Measure Finnhub's stream from Monday 7 December 2026, 02:00 UTC**, when NYSE Arca starts
+   its exchange overnight session (NYSE's FAQ), and Nasdaq reportedly its own (press
+   reports), both on the consolidated tape in real time. If
    the stream carries those trades, it becomes the overnight source (`REAL_TIME`, exchange
    venues only, without BOATS).
 2. **Owner's decision:** pay for BOATS through Tiingo (Option E).
@@ -215,7 +219,7 @@ and no rate-limit exposure while typing. Misses fall back to Twelve Data `/symbo
 Bank of Israel representative rate from its public SDMX API, fetched once per Israeli
 business day after 13:30 UTC (it was updated at 13:20 UTC on the day measured); the last
 known rate carries over weekends and holidays. Fallback: Twelve Data `/exchange_rate`
-(1 credit). Shown only in tooltips, with attribution.
+(1 credit, documented, not measured). Shown only in tooltips, with attribution.
 
 ### Owner decisions (2026-12-04)
 
@@ -257,8 +261,11 @@ known rate carries over weekends and holidays. Fallback: Twelve Data `/exchange_
 - **A product rule that free data cannot serve yet:** [market sessions](../domain/market-sessions.md)
   and [ADR 0008](0008-treemap-sizing-and-color.md) color post-market tiles by the after-hours
   reaction so that earnings moves stand out. On free data that move is mostly missing
-  (measured), so those tiles will mostly show a stale close. The rule stays right; the owner
-  decides at M2 whether to pay for the data that serves it (decision 4).
+  (measured), so those tiles will mostly show a stale close; under the owner's rule of
+  2026-12-04 ([ADR 0008 amendment](0008-treemap-sizing-and-color.md#amendment-2026-12-04-color-before-the-first-extended-hours-trade)),
+  a tile with no trade since the close shows the last regular session's move rather than a
+  neutral 0.00%. The rule stays right; the owner decides at M2 whether to pay for the data
+  that serves it (decision 4).
 - **Risks accepted:** Finnhub's free stream is a partial view of the market; every free
   source is licensed for personal use only, as ADR 0002 already accepts. Until M2, TASE
   has no live prices in live mode.
