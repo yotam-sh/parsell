@@ -108,6 +108,8 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
   reports `data_mode: "fixtures"` or any quote received has `source_provider: "fixtures"`, so
   a failed health check never hides it. A failed check is retried with backoff, and the health
   is checked again after every live reconnect (the server may have restarted in another mode).
+  Once shown, the banner stays until the page is reloaded, even if the server later switches
+  to live data: erring towards "sample" is the safe direction.
 - **Connection**: while the socket reconnects, a notice says live prices are paused.
 - **Unknown instruments**: a saved stock the server returns no profile for, or one the live
   stream reports as unknown, is hidden for this visit and stays on the saved board; a notice
@@ -121,8 +123,8 @@ Every tile is a button named with its ticker, name, change and baseline, price, 
 price status. Hover or focus shows the details tooltip (`aria-describedby`). Enter, Space or the
 context-menu key opens the tile menu (details and "Remove"); Escape closes it and returns focus.
 Delete or Backspace removes the focused tile; focus moves to the tile that took its place, a
-live region announces the removal, and Control+Z (Command+Z on a Mac) or the notice's Undo
-button puts it back. Notices have no time limit (WCAG 2.2.1): they stay until dismissed or
+live region announces the removal, and Control+Z (Command+Z on a Mac) anywhere on the page
+except text fields, or the notice's Undo button, puts it back. Notices have no time limit (WCAG 2.2.1): they stay until dismissed or
 replaced. A sector's "*" is a button that opens its explanation. "Add a stock" opens a modal
 dialog with an ARIA combobox: arrows move through results, Enter adds, Escape closes; focus then
 moves to the new tile.
