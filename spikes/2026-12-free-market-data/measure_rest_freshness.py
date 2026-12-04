@@ -6,6 +6,9 @@ designed delay, its processing time, and the time since the instrument last trad
 why each run samples liquid symbols (where the last trade is seconds old) and one illiquid
 symbol (where it can be minutes old).
 
+Yahoo is off by default: the owner decided on 2026-12-04 not to use Yahoo (decision 1 in
+ADR 0012), and `--include-yahoo` exists only to reproduce the measurement of 2026-12-03.
+
 Usage (from the repository root):
     uv run --python 3.14 --with httpx \
         spikes/2026-12-free-market-data/measure_rest_freshness.py \
@@ -27,10 +30,10 @@ import httpx
 
 from spike_common import (
     FINNHUB_KEY_VARIABLE,
-    GENERIC_USER_AGENT,
     RESULTS_DIRECTORY,
     TIINGO_KEY_VARIABLE,
     TWELVE_DATA_KEY_VARIABLE,
+    YAHOO_BROWSER_USER_AGENT,
     CallBudgetExhausted,
     ProviderBudget,
     TimedResponse,
@@ -58,7 +61,8 @@ class WatchedInstrument:
 
 # Liquid names show the feed's own delay; CKX (a thinly traded NYSE American stock) shows how
 # staleness from infrequent trading looks; TEVA trades in New York and Tel Aviv, so its two
-# prices can be cross-checked through USD/ILS.
+# prices can be cross-checked through USD/ILS (the Tel Aviv price came only from Yahoo, so
+# that cross-check now needs `--include-yahoo`).
 # Twelve Data Basic answers XTAE symbols with "available starting with the Pro or Venture
 # plan" (measured 2026-12-03), so XTAE:TEVA has no Twelve Data spelling here; run
 # probe_search_profiles_fx.py to re-check that.
@@ -302,7 +306,7 @@ class FreshnessSampler:
                 f"https://query1.finance.yahoo.com/v8/finance/chart/{instrument.yahoo_symbol}",
                 endpoint_label="yahoo /v8/finance/chart",
                 params={"interval": "1m", "range": "1d", "includePrePost": "true"},
-                headers={"User-Agent": GENERIC_USER_AGENT},
+                headers={"User-Agent": YAHOO_BROWSER_USER_AGENT},
             )
             payload: Any = response.payload
             price: Any = None
@@ -383,16 +387,27 @@ class FreshnessSampler:
         )
 
 
-async def run_sampling(run_label: str, duration_minutes: float, tick_seconds: float) -> None:
-    """Sample all providers for `duration_minutes`, one tick every `tick_seconds`."""
+async def run_sampling(run_label: str, duration_minutes: float, tick_seconds: float, *, include_yahoo: bool) -> None:
+    """Sample the providers for `duration_minutes`, one tick every `tick_seconds`.
+
+    Args:
+        run_label: Session observed, recorded on every sample.
+        duration_minutes: How long to sample.
+        tick_seconds: Interval between ticks.
+        include_yahoo: Also sample Yahoo's unofficial chart endpoint. Off unless asked for:
+            the owner excluded Yahoo on 2026-12-04 (decision 1 in ADR 0012), because its
+            terms prohibit automated access; the option is kept only to reproduce the
+            measurement of 2026-12-03.
+    """
     api_keys = load_api_keys()
     required_keys = (FINNHUB_KEY_VARIABLE, TWELVE_DATA_KEY_VARIABLE, TIINGO_KEY_VARIABLE)
     missing = [name for name in required_keys if name not in api_keys]
     if missing:
         raise SystemExit(f"Missing keys: {', '.join(missing)}")
     total_ticks = max(1, int(duration_minutes * 60 / tick_seconds))
-    # Yahoo is sampled only at the first and last tick: a handful of requests, by design.
-    yahoo_ticks = {0, total_ticks - 1}
+    # When Yahoo is included, it is sampled only at the first and last tick: a handful of
+    # requests, by design.
+    yahoo_ticks: set[int] = {0, total_ticks - 1} if include_yahoo else set()
     async with httpx.AsyncClient(timeout=20.0) as client:
         sampler = FreshnessSampler(client, api_keys, run_label)
         schedule: list[tuple[str, int, Callable[[int], Awaitable[None]]]] = [
@@ -438,8 +453,22 @@ def main() -> None:
     parser.add_argument("--run-label", required=True, help="Session observed, e.g. us_pre_market")
     parser.add_argument("--duration-minutes", type=float, default=15)
     parser.add_argument("--tick-seconds", type=float, default=30)
+    # Off by default: owner decision 1 of 2026-12-04 (ADR 0012) excludes Yahoo, whose terms
+    # prohibit automated access. Kept only to reproduce the historical measurement.
+    parser.add_argument(
+        "--include-yahoo",
+        action="store_true",
+        help="Also sample Yahoo (excluded by the owner; only to reproduce the 2026-12-03 measurement)",
+    )
     arguments = parser.parse_args()
-    asyncio.run(run_sampling(arguments.run_label, arguments.duration_minutes, arguments.tick_seconds))
+    asyncio.run(
+        run_sampling(
+            arguments.run_label,
+            arguments.duration_minutes,
+            arguments.tick_seconds,
+            include_yahoo=arguments.include_yahoo,
+        )
+    )
 
 
 if __name__ == "__main__":

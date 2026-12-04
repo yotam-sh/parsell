@@ -224,8 +224,9 @@ known rate carries over weekends and holidays. Fallback: Twelve Data `/exchange_
 - **Must do next:** measure post-market again on an earnings evening (one quiet 15-minute
   pass is all this spike has) and the first exchange overnight session (Monday 7 December
   2026 from 02:00 UTC) with the spike scripts;
-  decode Finnhub's trade condition codes before using them to tell sessions apart; rerun the
-  TASE measurement at the open.
+  decode Finnhub's trade condition codes before using them to tell sessions apart; once the
+  M2 TASE source is chosen, measure it at the TASE open and on a Friday (the spike measured
+  TASE only through Yahoo, which decision 1 excludes).
 - **Corrections to earlier records:** the candidate table in ADR 0003 listed Pyth as the free
   overnight source and Twelve Data Basic as covering TASE end-of-day; both are no longer true
   (Pyth requires a paid key since August 2026; Twelve Data Basic refuses TASE symbols).
