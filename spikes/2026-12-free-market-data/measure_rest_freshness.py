@@ -22,7 +22,7 @@ import argparse
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
@@ -203,7 +203,15 @@ class FreshnessSampler:
             )
 
     async def sample_twelve_data(self, sample_index: int) -> None:
-        """Twelve Data /quote with 1-minute interval: `timestamp` is the bar start."""
+        """Twelve Data /quote with 1-minute interval: the price is the close of the bar at `timestamp`.
+
+        The price time recorded is the end of that bar (`timestamp` plus one minute): the
+        close is the bar's last trade, so its age at receipt is at least receipt minus bar end.
+        `last_quote_at` is kept in `extra` only: it turned out to be the start of the minute
+        in which the request was made, not the time of the price (2026-12-03, every
+        regular-session sample), so a lag computed from it read about 6 s for prices that
+        were at least 66 s old.
+        """
         headers = {"Authorization": f"apikey {self._api_keys[TWELVE_DATA_KEY_VARIABLE]}"}
         for instrument in WATCHED_INSTRUMENTS:
             if instrument.twelve_data_symbol is None:
@@ -223,10 +231,12 @@ class FreshnessSampler:
             is_quote = isinstance(payload, dict) and "close" in payload
             last_quote_at = from_unix_seconds(payload.get("last_quote_at")) if is_quote else None
             bar_start = from_unix_seconds(payload.get("timestamp")) if is_quote else None
+            bar_end = bar_start + timedelta(minutes=1) if bar_start else None
             extra: dict[str, Any] = (
                 {
                     "datetime": payload.get("datetime"),
                     "bar_start": isoformat_utc(bar_start) if bar_start else None,
+                    "last_quote_at": isoformat_utc(last_quote_at) if last_quote_at else None,
                     "is_market_open": payload.get("is_market_open"),
                     "currency": payload.get("currency"),
                     "exchange": payload.get("exchange"),
@@ -246,8 +256,8 @@ class FreshnessSampler:
                     vendor_symbol=f"{instrument.twelve_data_symbol}:{instrument.twelve_data_mic or ''}",
                     response=response,
                     price=payload.get("close") if is_quote else None,
-                    source_timestamp=last_quote_at or bar_start,
-                    source_timestamp_kind="last_quote_at" if last_quote_at else "1min_bar_start",
+                    source_timestamp=bar_end,
+                    source_timestamp_kind="1min_bar_end",
                     extra=extra,
                 )
             )

@@ -2,13 +2,18 @@
 
 Reads `results/*.jsonl` and prints Markdown tables:
 
-1. REST lag per run, provider and instrument: samples, distinct source timestamps (how often
-   the price actually changed), median and worst lag.
+1. REST lag per run, provider and instrument: samples, distinct price times (how often the
+   price actually changed), median and worst lag.
 2. Price agreement: each REST price against the latest Finnhub WebSocket trade received at
    or before the same moment, in basis points. The stream is the freshest US source the
    spike has, so it serves as the reference.
-3. Finnhub WebSocket cadence per run and symbol.
-4. Quota used per provider, from the ledger.
+3. Twelve Data's bar close against the stream at the end of that bar, which separates price
+   agreement from the age of Twelve Data's price.
+4. Finnhub WebSocket cadence per run and symbol.
+5. Quota used per provider, from the ledger.
+
+Tables 1 to 3 leave out the samples the research document leaves out (see
+`EXCLUDED_PRE_OPEN_WINDOWS_UTC`), so the numbers match it exactly.
 
 Usage (from this directory, as in README.md):
     uv run --no-project --python 3.14 python summarize_results.py
@@ -20,11 +25,22 @@ import bisect
 import json
 import statistics
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 RESULTS_DIRECTORY = Path(__file__).resolve().parent / "results"
+
+# Samples requested inside these windows (UTC, start inclusive, end exclusive) are left out of
+# the lag and price-agreement tables, as in the research document. The regular-session run's
+# first tick (requested 14:30:05 to 14:30:07 on 2026-12-03) came before the opening prints had
+# reached any source, so it measures the previous close rather than any source's delay.
+EXCLUDED_PRE_OPEN_WINDOWS_UTC = (
+    (datetime(2026, 12, 3, 14, 30, tzinfo=UTC), datetime(2026, 12, 3, 14, 30, 30, tzinfo=UTC)),
+)
+
+# Stream trades older than this are not used as the reference price.
+STREAM_REFERENCE_MAX_AGE_SECONDS = 120
 
 
 def read_jsonl(name: str) -> list[dict[str, Any]]:
@@ -40,18 +56,50 @@ def parse_time(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
-def effective_lag_seconds(record: dict[str, Any]) -> float | None:
-    """Lag of a REST sample, falling back to Tiingo's `timestamp` for early records.
+def is_pre_open_sample(record: dict[str, Any]) -> bool:
+    """Whether the sample was requested inside one of `EXCLUDED_PRE_OPEN_WINDOWS_UTC`."""
+    requested_at = parse_time(record["requested_at"])
+    return any(start <= requested_at < end for start, end in EXCLUDED_PRE_OPEN_WINDOWS_UTC)
 
-    The first pre-market run read Tiingo's `lastSaleTimestamp`, which the free plan leaves
-    null; the raw record kept `timestamp`, so the lag is recomputed from it here.
+
+def price_time(record: dict[str, Any]) -> datetime | None:
+    """When the sample's price was set, as far as the source reveals it.
+
+    Twelve Data: the end of the 1-minute bar whose close is the price. Its records from
+    2026-12-03 carry `last_quote_at` as `source_timestamp`, which is the start of the minute
+    in which the request was made, not the time of the price; using it understated the lag
+    by a minute (about 6 s instead of at least 66 s), so the bar end is recomputed here.
+
+    Tiingo: the first pre-market run read `lastSaleTimestamp`, which the free plan leaves
+    null; the raw record kept `timestamp` (the time of `tngoLast`), which is used instead.
+
+    Other sources: the recorded `source_timestamp`.
     """
-    if record.get("lag_seconds") is not None:
-        return float(record["lag_seconds"])
-    tiingo_timestamp = record.get("extra", {}).get("timestamp")
-    if record["provider"] == "tiingo" and tiingo_timestamp:
-        return (parse_time(record["received_at"]) - parse_time(tiingo_timestamp)).total_seconds()
+    extra: dict[str, Any] = record.get("extra", {})
+    if record["provider"] == "twelve_data" and extra.get("bar_start"):
+        return parse_time(extra["bar_start"]) + timedelta(minutes=1)
+    if record.get("source_timestamp"):
+        return parse_time(record["source_timestamp"])
+    if record["provider"] == "tiingo" and extra.get("timestamp"):
+        return parse_time(extra["timestamp"])
     return None
+
+
+def price_time_kind(record: dict[str, Any]) -> str:
+    """Name of the timestamp `price_time` used, for the table's last column."""
+    if record["provider"] == "twelve_data" and record.get("extra", {}).get("bar_start"):
+        return "1min_bar_end"
+    if record["provider"] == "tiingo" and not record.get("source_timestamp"):
+        return "tngo_last_timestamp"
+    return str(record["source_timestamp_kind"])
+
+
+def effective_lag_seconds(record: dict[str, Any]) -> float | None:
+    """Receipt time minus `price_time`, in seconds."""
+    moment = price_time(record)
+    if moment is None:
+        return None
+    return (parse_time(record["received_at"]) - moment).total_seconds()
 
 
 def effective_price(record: dict[str, Any]) -> float | None:
@@ -80,24 +128,15 @@ def print_rest_lag_table(samples: list[dict[str, Any]]) -> None:
     for record in samples:
         groups[(record["run_label"], record["provider"], record["instrument_id"])].append(record)
     print(
-        "| Run | Provider | Instrument | Samples (ok/total) | Distinct source times "
+        "| Run | Provider | Instrument | Samples (ok/total) | Distinct price times "
         "| Median lag | Worst lag | Timestamp kind |"
     )
     print("|---|---|---|---|---|---|---|---|")
     for (run_label, provider, instrument_id), records in sorted(groups.items()):
         lags = [lag for record in records if (lag := effective_lag_seconds(record)) is not None]
         ok_count = sum(1 for record in records if record["status"] == 200 and effective_price(record) is not None)
-        distinct_times = len(
-            {record.get("source_timestamp") or record.get("extra", {}).get("timestamp") for record in records} - {None}
-        )
-        kinds = sorted(
-            {
-                "tngo_last_timestamp"
-                if record["provider"] == "tiingo" and record.get("lag_seconds") is None
-                else record["source_timestamp_kind"]
-                for record in records
-            }
-        )
+        distinct_times = len({price_time(record) for record in records} - {None})
+        kinds = sorted({price_time_kind(record) for record in records})
         statuses = Counter(record["status"] for record in records)
         median = format_seconds(statistics.median(lags)) if lags else f"n/a (HTTP {dict(statuses)})"
         worst = format_seconds(max(lags)) if lags else "n/a"
@@ -107,31 +146,32 @@ def print_rest_lag_table(samples: list[dict[str, Any]]) -> None:
         )
 
 
-def print_price_agreement_table(samples: list[dict[str, Any]], stream_messages: list[dict[str, Any]]) -> None:
-    """Table 2: REST price against the latest stream trade at the same moment."""
-    stream_by_symbol: dict[str, list[tuple[datetime, float]]] = defaultdict(list)
+StreamSeries = dict[str, list[tuple[datetime, float]]]
+
+
+def build_stream_series(stream_messages: list[dict[str, Any]]) -> StreamSeries:
+    """Per symbol, the stream's last trade price by receipt time, sorted by time."""
+    stream_by_symbol: StreamSeries = defaultdict(list)
     for message in stream_messages:
         stream_by_symbol[message["symbol"]].append((parse_time(message["received_at"]), float(message["last_price"])))
     for series in stream_by_symbol.values():
         series.sort()
-    differences: dict[tuple[str, str, str], list[float]] = defaultdict(list)
-    for record in samples:
-        instrument_id = record["instrument_id"]
-        if instrument_id.startswith("XTAE:"):
-            continue
-        ticker = instrument_id.split(":", 1)[1]
-        series = stream_by_symbol.get(ticker)
-        price = effective_price(record)
-        if not series or price is None:
-            continue
-        received_at = parse_time(record["received_at"])
-        position = bisect.bisect_right([moment for moment, _ in series], received_at) - 1
-        if position < 0 or (received_at - series[position][0]).total_seconds() > 120:
-            continue
-        reference_price = series[position][1]
-        differences[(record["run_label"], record["provider"], instrument_id)].append(
-            (price - reference_price) / reference_price * 10_000
-        )
+    return stream_by_symbol
+
+
+def latest_stream_price(stream_by_symbol: StreamSeries, ticker: str, moment: datetime) -> float | None:
+    """The latest stream trade received at or before `moment`, if recent enough."""
+    series = stream_by_symbol.get(ticker)
+    if not series:
+        return None
+    position = bisect.bisect_right([received_at for received_at, _ in series], moment) - 1
+    if position < 0 or (moment - series[position][0]).total_seconds() > STREAM_REFERENCE_MAX_AGE_SECONDS:
+        return None
+    return series[position][1]
+
+
+def print_difference_table(differences: dict[tuple[str, str, str], list[float]]) -> None:
+    """Print median and worst difference in basis points per run, provider and instrument."""
     print("| Run | Provider | Instrument | Pairs | Median difference (bp) | Worst absolute difference (bp) |")
     print("|---|---|---|---|---|---|")
     for (run_label, provider, instrument_id), values in sorted(differences.items()):
@@ -141,6 +181,48 @@ def print_price_agreement_table(samples: list[dict[str, Any]], stream_messages: 
         )
 
 
+def print_price_agreement_table(samples: list[dict[str, Any]], stream_by_symbol: StreamSeries) -> None:
+    """Table 2: REST price against the latest stream trade at the moment of receipt."""
+    differences: dict[tuple[str, str, str], list[float]] = defaultdict(list)
+    for record in samples:
+        instrument_id = record["instrument_id"]
+        price = effective_price(record)
+        if instrument_id.startswith("XTAE:") or price is None:
+            continue
+        reference_price = latest_stream_price(
+            stream_by_symbol, instrument_id.split(":", 1)[1], parse_time(record["received_at"])
+        )
+        if reference_price is None:
+            continue
+        differences[(record["run_label"], record["provider"], instrument_id)].append(
+            (price - reference_price) / reference_price * 10_000
+        )
+    print_difference_table(differences)
+
+
+def print_bar_close_agreement_table(samples: list[dict[str, Any]], stream_by_symbol: StreamSeries) -> None:
+    """Table 3: Twelve Data's bar close against the latest stream trade at the bar's end.
+
+    Twelve Data's price is the close of a 1-minute bar that ended a minute or more before
+    receipt, so table 2 mixes in the market's move since then. Comparing at the bar's end
+    measures agreement alone; a small difference here confirms the price is that bar's close.
+    """
+    differences: dict[tuple[str, str, str], list[float]] = defaultdict(list)
+    for record in samples:
+        price = effective_price(record)
+        bar_end = price_time(record)
+        if record["provider"] != "twelve_data" or price is None or bar_end is None:
+            continue
+        instrument_id = record["instrument_id"]
+        reference_price = latest_stream_price(stream_by_symbol, instrument_id.split(":", 1)[1], bar_end)
+        if reference_price is None:
+            continue
+        differences[(record["run_label"], record["provider"], instrument_id)].append(
+            (price - reference_price) / reference_price * 10_000
+        )
+    print_difference_table(differences)
+
+
 def show_seconds(summary: dict[str, Any], key: str) -> str:
     """Format one optional seconds field of a stream summary."""
     value = summary.get(key)
@@ -148,7 +230,7 @@ def show_seconds(summary: dict[str, Any], key: str) -> str:
 
 
 def print_stream_cadence_table(stream_summaries: list[dict[str, Any]]) -> None:
-    """Table 3: Finnhub WebSocket cadence per run and symbol."""
+    """Table 4: Finnhub WebSocket cadence per run and symbol."""
     print(
         "| Run | Symbol | Observed | Messages | Trades | Gap median | Gap p90 | Gap worst "
         "| Trade lag median | Trade lag worst |"
@@ -165,7 +247,7 @@ def print_stream_cadence_table(stream_summaries: list[dict[str, Any]]) -> None:
 
 
 def print_quota_table(ledger: list[dict[str, Any]]) -> None:
-    """Table 4: calls and credits per provider, with HTTP status counts."""
+    """Table 5: calls and credits per provider, with HTTP status counts."""
     calls: Counter[str] = Counter()
     credits: Counter[str] = Counter()
     statuses: dict[str, Counter[int]] = defaultdict(Counter)
@@ -181,12 +263,16 @@ def print_quota_table(ledger: list[dict[str, Any]]) -> None:
 
 def main() -> None:
     """Print every summary table."""
-    samples = read_jsonl("rest-samples.jsonl")
-    stream_messages = read_jsonl("finnhub-websocket-messages.jsonl")
+    all_samples = read_jsonl("rest-samples.jsonl")
+    samples = [record for record in all_samples if not is_pre_open_sample(record)]
+    stream_by_symbol = build_stream_series(read_jsonl("finnhub-websocket-messages.jsonl"))
     print("## REST lag\n")
     print_rest_lag_table(samples)
-    print("\n## Price agreement against the Finnhub stream\n")
-    print_price_agreement_table(samples, stream_messages)
+    print(f"\nLeft out as pre-open (EXCLUDED_PRE_OPEN_WINDOWS_UTC): {len(all_samples) - len(samples)} samples.")
+    print("\n## Price agreement against the Finnhub stream, at receipt\n")
+    print_price_agreement_table(samples, stream_by_symbol)
+    print("\n## Twelve Data bar close against the Finnhub stream, at the bar's end\n")
+    print_bar_close_agreement_table(samples, stream_by_symbol)
     print("\n## Finnhub WebSocket cadence\n")
     print_stream_cadence_table(read_jsonl("finnhub-websocket-summary.jsonl"))
     print("\n## Quota used\n")

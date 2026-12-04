@@ -63,7 +63,8 @@ automated access.
 
 ### Option B: Twelve Data first
 Best search (every result carries its MIC). But Basic allows 8 credits per minute, returned
-the previous close during pre-market even with `prepost=true` (measured), and refuses TASE
+the previous close during pre-market even with `prepost=true` (measured), serves in the
+regular session the close of a 1-minute bar at least 66 s old (measured), and refuses TASE
 symbols ("Pro or Venture plan", measured). A live map cannot run on it. Kept for search and
 reference lists only.
 
@@ -97,7 +98,7 @@ Option A **without Yahoo** (owner decision 1 below), with the matrix below. "Fre
 | Need | Exchange | Session | Chosen source | Fallback | Freshness label | Evidence |
 |---|---|---|---|---|---|---|
 | Quotes | US | Pre-market | Finnhub WebSocket trades | Tiingo `/iex` batch | `REAL_TIME` (stream); Tiingo `REAL_TIME` with old `priced_at` | Measured: stream lag about 0 s but sparse; Tiingo 1 to 31 min old |
-| Quotes | US | Regular | Finnhub WebSocket trades (first 50 watched symbols) | Finnhub `/quote` round robin, then Tiingo `/iex`, then Twelve Data `/quote` | `REAL_TIME` | Measured: stream 0.2 s, Tiingo 2 s, `/quote` 20 s, Twelve Data 6 s |
+| Quotes | US | Regular | Finnhub WebSocket trades (first 50 watched symbols) | Finnhub `/quote` round robin, then Tiingo `/iex`, then Twelve Data `/quote` | `REAL_TIME`; Twelve Data `DELAYED`, `delay_minutes = 2` | Measured: stream 0.2 s, Tiingo 2 s, `/quote` 20 s; Twelve Data serves a 1-minute bar close at least 66 s old |
 | Quotes | US | Post-market | Finnhub WebSocket trades; otherwise the 16:00 close, shown stale | None free and permitted (Yahoo excluded, owner decisions 1 and 4) | `REAL_TIME` | Measured, one quiet evening: stream 5 trades in 12 min; `/quote`, Twelve Data and Tiingo held the close; Yahoo 87 s old |
 | Quotes | US | Overnight | **None free.** Last extended-hours price, shown stale | Finnhub stream if it carries exchange overnight trades from 7 December (to be measured); paid BOATS feed (owner) | n/a (stale by `priced_at`) | Pyth: HTTP 401 without paid key (measured); BOATS not on the tape in real time (documented) |
 | Quotes | US | Closed | Finnhub `/quote` (`c`, `pc`) once per session change | Twelve Data `/quote` | `END_OF_DAY` | Measured: `/quote` holds the 16:00 close |
@@ -111,6 +112,12 @@ Option A **without Yahoo** (owner decision 1 below), with the matrix below. "Fre
 | Sector | TASE | n/a | **None yet**: "Other" until the compliant TASE source provides sectors | n/a | n/a | Yahoo works (1 sample) but is excluded with decision 1 |
 | ETF size (AUM) | all | n/a | **None free**: median size, ETF group (ADR 0008) | n/a | estimated | Measured: Finnhub `/etf/profile` 403, `profile2` empty for SPY |
 | USD/ILS | n/a | daily | Bank of Israel representative rate (SDMX, no key) | Twelve Data `/exchange_rate` | daily | Measured: 3.27, updated 13:20 UTC |
+
+**Twelve Data is labelled `DELAYED`, never `REAL_TIME`.** Basic's `/quote` returns the close
+of a completed 1-minute bar. Sampled at second 06 of every minute, the bar served had always
+ended 66 s earlier, so a new bar appears more than 6 s after its own end, and until it does
+the served price ages towards two minutes; the adapter sets `delay_minutes = 2`. How the age
+varies within the minute was not measured (only second 06 was sampled).
 
 ### US quotes: how the budget is spent
 
