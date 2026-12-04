@@ -31,7 +31,11 @@ production adapters parse vendor JSON into typed models instead, so this is not 
 - REST keys travel in headers (`X-Finnhub-Token`, `Authorization: apikey`,
   `Authorization: Token`), never in URLs. Finnhub's WebSocket needs the token in its URL, so
   that script never prints or stores the URL.
-- Everything printed or written passes through `redact_secrets`.
+- Requests that carry a key never follow redirects: httpx drops `Authorization` on a
+  cross-origin redirect but would forward `X-Finnhub-Token`. Only keyless requests (Bank of
+  Israel, Yahoo) follow redirects.
+- Everything printed or written passes through `redact_secrets`, including the message of any
+  unexpected exception a script reports.
 - Raw output goes to `results/`, which is gitignored: it holds vendor prices, and the
   research document keeps the summaries.
 
@@ -48,8 +52,9 @@ uv run --no-project --python 3.14 --with httpx python measure_rest_freshness.py 
 uv run --no-project --python 3.14 --with httpx --with websockets python measure_finnhub_websocket.py \
     --run-label us_regular --duration-minutes 15
 
-# Coverage probes (search, profiles, FX); --providers limits the run to a subset
-uv run --no-project --python 3.14 --with httpx python probe_search_profiles_fx.py
+# Coverage probes (search, profiles, FX). --providers limits the run to a subset; unknown
+# names are refused, and only the selected providers' keys are needed
+uv run --no-project --python 3.14 --with httpx python probe_search_profiles_fx.py     --providers finnhub,finnhub_reference,twelve_data,tiingo,bank_of_israel
 
 # Summary tables
 uv run --no-project --python 3.14 python summarize_results.py

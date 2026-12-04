@@ -18,9 +18,8 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import statistics
 import time
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
@@ -91,6 +90,15 @@ def redact_secrets(text: str) -> str:
 def safe_print(*parts: object) -> None:
     """Print through the redactor, so a key can never reach the console."""
     print(redact_secrets(" ".join(str(part) for part in parts)), flush=True)
+
+
+def describe_error(error: BaseException) -> str:
+    """Describe an exception as `Type: message`, redacted and cut to 300 characters.
+
+    Every error a script reports goes through here, whether it is an expected transport error
+    or an unexpected one, because an exception message can quote a URL or header value.
+    """
+    return f"{type(error).__name__}: {redact_secrets(str(error))[:300]}"
 
 
 def utc_now() -> datetime:
@@ -194,6 +202,7 @@ async def get_json_within_budget(
     params: Mapping[str, str] | None = None,
     headers: Mapping[str, str] | None = None,
     credits: int = 1,
+    follow_redirects: bool = False,
 ) -> TimedResponse:
     """GET a JSON resource after taking credits from the provider's budget.
 
@@ -208,6 +217,9 @@ async def get_json_within_budget(
         params: Query parameters (never credentials).
         headers: Extra headers, including credential headers.
         credits: Credits this call costs on the provider's meter.
+        follow_redirects: Follow HTTP redirects. Keep it off for any request that carries a
+            key: httpx drops `Authorization` on a cross-origin redirect but forwards custom
+            credential headers such as `X-Finnhub-Token` to wherever the redirect points.
 
     Returns:
         The decoded payload (or the raw text when the body is not JSON) and timing.
@@ -219,7 +231,7 @@ async def get_json_within_budget(
     server_date_header: str | None = None
     rate_limit_headers: dict[str, str] = {}
     try:
-        response = await client.get(url, params=params, headers=headers)
+        response = await client.get(url, params=params, headers=headers, follow_redirects=follow_redirects)
         status_code = response.status_code
         server_date_header = response.headers.get("date")
         # Vendors' own meters (Twelve Data `api-credits-*`, Finnhub `x-ratelimit-*`) show the
@@ -250,16 +262,3 @@ async def get_json_within_budget(
         },
     )
     return TimedResponse(status_code, payload, requested_at, received_at, server_date_header)
-
-
-def describe_lags(lags_in_seconds: Iterable[float]) -> dict[str, float | int]:
-    """Summarize lags: count, median, worst and best, in seconds."""
-    values = sorted(lags_in_seconds)
-    if not values:
-        return {"count": 0}
-    return {
-        "count": len(values),
-        "median_seconds": round(statistics.median(values), 1),
-        "worst_seconds": round(values[-1], 1),
-        "best_seconds": round(values[0], 1),
-    }
