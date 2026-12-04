@@ -1,0 +1,67 @@
+/**
+ * What a tile says about how current its price is. Freshness (from the server) is how old a
+ * price is *by design*; staleness (computed here, from `priced_at`) is whether it is older than
+ * it should be *right now*. Users must be able to tell "delayed by design", "stale right now"
+ * and "market closed" apart (docs/domain/market-sessions.md).
+ */
+import type { Quote, TradingSession } from '#lib/api/types.ts';
+
+/**
+ * Regular session: how long past its designed delay a price may go without changing before
+ * it counts as stale. Liquid stocks trade many times a minute, so five quiet minutes signal a
+ * provider problem or a halted stock. Generous enough for sources that refresh about once a
+ * minute (expected free-tier cadence, ADR 0003), so normal polling never flags a tile.
+ */
+export const STALE_AFTER_SECONDS_IN_REGULAR_SESSION = 5 * 60;
+
+/**
+ * Pre-market, post-market and overnight: trading is thin, and many minutes without a trade
+ * are normal, so the allowance is longer.
+ */
+export const STALE_AFTER_SECONDS_IN_EXTENDED_HOURS = 30 * 60;
+
+/** How current a tile's price is, in the terms the UI shows. */
+export type PriceStatus =
+	| { kind: 'live' }
+	| { kind: 'delayed'; delayMinutes: number }
+	| { kind: 'end_of_day' }
+	| { kind: 'stale'; ageSeconds: number; delayMinutes: number }
+	| { kind: 'market_closed' };
+
+/** Seconds since the venue set the price; never negative (guards small clock differences). */
+export function measurePriceAgeSeconds(
+	quote: Pick<Quote, 'priced_at'>,
+	nowMilliseconds: number
+): number {
+	return Math.max(0, (nowMilliseconds - Date.parse(quote.priced_at)) / 1000);
+}
+
+/** The staleness allowance for a trading session, in seconds past the designed delay. */
+export function staleAllowanceSecondsFor(session: Exclude<TradingSession, 'closed'>): number {
+	return session === 'regular'
+		? STALE_AFTER_SECONDS_IN_REGULAR_SESSION
+		: STALE_AFTER_SECONDS_IN_EXTENDED_HOURS;
+}
+
+/**
+ * Classify a quote at a moment in time.
+ *
+ * - A closed market is `market_closed`: its price is the last close and cannot be stale.
+ * - An end-of-day source is `end_of_day` whatever the session: old by design.
+ * - Otherwise the price is `stale` when it is older than its designed delay plus the session's
+ *   allowance; if not, it is `delayed` (delay greater than zero) or `live`.
+ */
+export function classifyPriceStatus(
+	quote: Pick<Quote, 'session' | 'freshness' | 'delay_minutes' | 'priced_at'>,
+	nowMilliseconds: number
+): PriceStatus {
+	if (quote.session === 'closed') return { kind: 'market_closed' };
+	if (quote.freshness === 'end_of_day') return { kind: 'end_of_day' };
+	const ageSeconds = measurePriceAgeSeconds(quote, nowMilliseconds);
+	const designedDelaySeconds = quote.delay_minutes * 60;
+	if (ageSeconds > designedDelaySeconds + staleAllowanceSecondsFor(quote.session)) {
+		return { kind: 'stale', ageSeconds, delayMinutes: quote.delay_minutes };
+	}
+	if (quote.freshness === 'delayed') return { kind: 'delayed', delayMinutes: quote.delay_minutes };
+	return { kind: 'live' };
+}

@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import {
+	fitTileLabels,
+	MAXIMUM_TICKER_FONT_PX,
+	MINIMUM_DETAIL_FONT_PX,
+	MINIMUM_TICKER_FONT_PX,
+	type TileLabelInputs
+} from './fitTileLabels';
+
+const AAPL_LABELS: Omit<TileLabelInputs, 'width' | 'height'> = {
+	tickerLength: 4,
+	changeTextLength: 6, // +1.23%
+	priceTextLength: 7, // $285.20
+	statusBadgeLength: 0,
+	hasSessionIcon: false
+};
+
+function visibleLines(inputs: TileLabelInputs): string[] {
+	const fit = fitTileLabels(inputs);
+	return (['showTicker', 'showChange', 'showStatusBadge', 'showPrice', 'showName'] as const)
+		.filter((line) => fit[line])
+		.map((line) => line.replace('show', '').toLowerCase());
+}
+
+describe('fitTileLabels', () => {
+	it('shows no text on a tile too small for the ticker', () => {
+		expect(visibleLines({ ...AAPL_LABELS, width: 24, height: 18 })).toEqual([]);
+	});
+
+	it('shows ticker and change on a small tile', () => {
+		expect(visibleLines({ ...AAPL_LABELS, width: 70, height: 44 })).toEqual(['ticker', 'change']);
+	});
+
+	it('adds price and name as space allows', () => {
+		expect(visibleLines({ ...AAPL_LABELS, width: 96, height: 58 })).toEqual([
+			'ticker',
+			'change',
+			'price'
+		]);
+		expect(visibleLines({ ...AAPL_LABELS, width: 300, height: 220 })).toEqual([
+			'ticker',
+			'change',
+			'price',
+			'name'
+		]);
+	});
+
+	it('never shows a price without the status badge that qualifies it', () => {
+		const delayed = { ...AAPL_LABELS, statusBadgeLength: 'Delayed 15m'.length };
+		for (const [width, height] of [
+			[60, 40],
+			[80, 60],
+			[110, 80],
+			[140, 100],
+			[300, 220]
+		] as const) {
+			const fit = fitTileLabels({ ...delayed, width, height });
+			if (fit.showPrice) expect(fit.showStatusBadge).toBe(true);
+		}
+		expect(visibleLines({ ...delayed, width: 300, height: 220 })).toEqual([
+			'ticker',
+			'change',
+			'statusbadge',
+			'price',
+			'name'
+		]);
+	});
+
+	it('scales fonts with tile size, within bounds', () => {
+		const small = fitTileLabels({ ...AAPL_LABELS, width: 60, height: 40 });
+		const medium = fitTileLabels({ ...AAPL_LABELS, width: 160, height: 110 });
+		const huge = fitTileLabels({ ...AAPL_LABELS, width: 1000, height: 800 });
+		expect(small.tickerFontPx).toBeGreaterThanOrEqual(MINIMUM_TICKER_FONT_PX);
+		expect(medium.tickerFontPx).toBeGreaterThan(small.tickerFontPx);
+		expect(huge.tickerFontPx).toBe(MAXIMUM_TICKER_FONT_PX);
+		expect(small.detailFontPx).toBeGreaterThanOrEqual(MINIMUM_DETAIL_FONT_PX);
+		expect(huge.detailFontPx).toBeLessThan(huge.tickerFontPx);
+	});
+
+	it('shows the session icon only when it fits beside the ticker', () => {
+		const extendedHours = { ...AAPL_LABELS, hasSessionIcon: true };
+		expect(fitTileLabels({ ...extendedHours, width: 46, height: 40 }).showSessionIcon).toBe(false);
+		expect(fitTileLabels({ ...extendedHours, width: 160, height: 110 }).showSessionIcon).toBe(true);
+		expect(fitTileLabels({ ...AAPL_LABELS, width: 160, height: 110 }).showSessionIcon).toBe(false);
+	});
+
+	it('fits long tickers by shrinking them, then by hiding them', () => {
+		const longTicker = { ...AAPL_LABELS, tickerLength: 7 };
+		const fit = fitTileLabels({ ...longTicker, width: 80, height: 60 });
+		expect(fit.showTicker).toBe(true);
+		expect(fit.tickerFontPx * 7 * 0.68).toBeLessThanOrEqual(80 - 8);
+		expect(fitTileLabels({ ...longTicker, width: 50, height: 60 }).showTicker).toBe(false);
+	});
+});
