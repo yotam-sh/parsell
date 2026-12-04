@@ -12,8 +12,8 @@
 # --- cook loop working state ----------------------------------------------
 # Reference images are third-party screenshots used only as a local quality
 # bar. They must never be published (see docs/decisions/0010-visual-quality-process.md).
-cook/
-cook-archive/
+/cook/
+/cook-archive/
 
 # --- Python (backend) ------------------------------------------------------
 __pycache__/
