@@ -8,8 +8,12 @@
  */
 import type { BoardView, InstrumentId } from '#lib/api/types.ts';
 
-/** Most instruments a guest board holds; protects the free data quotas (ADR 0007). */
-export const GUEST_BOARD_INSTRUMENT_LIMIT = 20;
+/**
+ * Most instruments a guest board holds; protects the free data quotas (ADR 0007). 25, not 20
+ * (owner decision 2026-12-04): the example board has 20 stocks, so a first-time guest can add
+ * five of their own without removing any.
+ */
+export const GUEST_BOARD_INSTRUMENT_LIMIT = 25;
 
 /** Versioned, so a future format can migrate or discard old saves deliberately. */
 export const GUEST_BOARD_STORAGE_KEY = 'parsell.guestBoard.v1';

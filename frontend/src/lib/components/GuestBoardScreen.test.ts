@@ -70,7 +70,7 @@ describe('GuestBoardScreen', () => {
 		expect(await screen.findByRole('heading', { name: 'Example board' })).toBeTruthy();
 		expect(await screen.findByText('Sample data, not real prices.')).toBeTruthy();
 		await waitFor(() => expect(fake.watchedLists.at(-1)).toEqual(['XNAS:AAPL', 'XTAE:TEVA']));
-		expect(screen.getByText('2 of 20 stocks')).toBeTruthy();
+		expect(screen.getByText('2 of 25 stocks')).toBeTruthy();
 		expect(screen.getByText('Changes are saved in this browser only.')).toBeTruthy();
 	});
 
@@ -93,12 +93,12 @@ describe('GuestBoardScreen', () => {
 			expect(fake.watchedLists.at(-1)).toEqual(['XNAS:AAPL', 'XTAE:TEVA', 'XNAS:NVDA'])
 		);
 		expect(screen.getByRole('heading', { name: 'Your board' })).toBeTruthy();
-		expect(screen.getByText('3 of 20 stocks')).toBeTruthy();
+		expect(screen.getByText('3 of 25 stocks')).toBeTruthy();
 		expect((document.querySelector('dialog') as HTMLDialogElement).open).toBe(false);
 	});
 
-	it('tells a guest at the 20-stock limit why nothing more can be added', async () => {
-		const catalogue = Array.from({ length: 20 }, (_, index) =>
+	it('tells a guest at the 25-stock limit why nothing more can be added', async () => {
+		const catalogue = Array.from({ length: 25 }, (_, index) =>
 			buildProfile({ instrument_id: `XNAS:S${index}` })
 		);
 		const fake = createFakeDependencies({
@@ -106,11 +106,11 @@ describe('GuestBoardScreen', () => {
 			catalogue
 		});
 		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
-		await screen.findByText('20 of 20 stocks');
+		await screen.findByText('25 of 25 stocks');
 		await fireEvent.click(screen.getByRole('button', { name: 'Add a stock' }));
 		expect(screen.queryByRole('combobox', { name: 'Ticker or company name' })).toBeNull();
 		expect(
-			screen.getByText(/Your board has 20 stocks, the most a guest board can hold\./)
+			screen.getByText(/Your board has 25 stocks, the most a guest board can hold\./)
 		).toBeTruthy();
 	});
 
