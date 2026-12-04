@@ -48,7 +48,8 @@ Python 3.14 through `uv`, so nothing is installed globally. Run from this direct
 uv run --no-project --python 3.14 --with httpx python measure_rest_freshness.py \
     --run-label us_regular --duration-minutes 25 --tick-seconds 30
 
-# Stream cadence (Finnhub free allows one connection and 50 symbols per key)
+# Stream cadence (Finnhub free allows one connection and 50 symbols per key, as documented
+# by third parties; the limit itself was not tested)
 uv run --no-project --python 3.14 --with httpx --with websockets python measure_finnhub_websocket.py \
     --run-label us_regular --duration-minutes 15
 
@@ -107,5 +108,5 @@ these labels:
 | Session | When (UTC, winter time) | Label | Notes |
 |---|---|---|---|
 | US post-market, later in the session | 21:00 to 01:00 | `us_post_market` | Measured once, 21:41 to 21:56 UTC; repeat near 00:00 UTC and on an earnings evening |
-| US overnight | 01:00 to 09:00 (ATSs), 02:00 to 09:00 (exchanges), Sunday to Thursday nights (New York) | `us_overnight` | From Sunday 2026-12-06 21:00 New York (Monday 02:00 UTC), Nasdaq and NYSE Arca run their own overnight session, reported to the SIP; check whether Finnhub's stream then carries overnight trades |
+| US overnight | 01:00 to 09:00 (ATSs), 02:00 to 09:00 (exchanges), Sunday to Thursday nights (New York) | `us_overnight` | From Sunday 2026-12-06 21:00 New York (Monday 02:00 UTC), NYSE Arca runs its own overnight session (NYSE's FAQ) and Nasdaq reportedly does too (press reports), both reported to the SIP; check whether Finnhub's stream then carries overnight trades |
 | TASE opening, and a Friday session | 07:59 to 08:30 Monday to Friday; Friday trading ends 11:45 | n/a | No compliant free TASE price source exists; Yahoo is excluded (owner decision 1, ADR 0012). Measure the **M2 TASE source** at the open and on a Friday once it is chosen, through its own adapter or a script added for it |

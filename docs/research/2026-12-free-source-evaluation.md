@@ -28,10 +28,11 @@ Scripts and rerun instructions: [`spikes/2026-12-free-market-data/`](../../spike
    1 trade for SPY in 16 minutes of the open, and none for thinly traded stocks. It is not
    documented which venues it covers.
 4. **Overnight: no free source remains.** Pyth Hermes now requires a key that comes only with
-   paid plans, and Pyth moved extended-hours equity feeds to Pyth Pro in June 2026. **Nasdaq
-   and NYSE Arca start exchange overnight trading on Sunday 6 December 2026**, reported to the
-   consolidated tape in real time; whether free feeds carry it is measurable from Monday
-   7 December, 02:00 UTC.
+   paid plans, and Pyth moved extended-hours equity feeds to Pyth Pro in June 2026. **NYSE
+   Arca starts exchange overnight trading on Sunday 6 December 2026** [documented, NYSE's
+   extended-hours FAQ], and Nasdaq reportedly the same day [reported by press and law-firm
+   summaries; no Nasdaq notice read], both on the consolidated tape in real time; whether
+   free feeds carry it is measurable from Monday 7 December, 02:00 UTC.
 5. **TASE: Yahoo is the only free price source**, delayed 15.0 minutes (4 samples), in agorot.
    **Twelve Data Basic has no TASE at all** (correcting the kickoff note of end-of-day),
    Finnhub free refuses `.TA` symbols, and TASE Data Hub's free products contain no prices.
@@ -135,7 +136,7 @@ seen: `1,24` and `1,8,24` (pre-market), `8,24,41` (SPY); their meaning is not de
 |---|---|---|---|
 | Yahoo chart `TEVA.TA` | Works. Latest 1-minute bar and `regularMarketTime` trail receipt time by about **15 minutes** (see table below). Previous close included. | `ILA` (agorot): 13010 means ILS 130.10 | measured |
 | Finnhub `/quote` and `/stock/profile2` for `TEVA.TA`, `LUMI.TA` | HTTP 403 "You don't have access to this resource." | | measured |
-| Twelve Data `/quote` for `TEVA` on `XTAE` | HTTP 404 "This symbol is available starting with the Pro or Venture plan." Corrects the kickoff note that Basic has TASE end-of-day: Basic has no TASE prices at all. | | measured (15 calls) |
+| Twelve Data `/quote` for `TEVA` on `XTAE` | HTTP 404 "This symbol is available starting with the Pro or Venture plan." Corrects the kickoff note that Basic has TASE end-of-day: Basic has no TASE prices at all. | | measured (23 calls, all HTTP 404 in the ledger) |
 | Tiingo | No TASE instruments: searching "leumi" returns only the US OTC line `BLMIF`. | | measured |
 | Pyth | No TASE feeds. Its 1,329 equity feeds are US (1,063), Hong Kong (108), China (61), index (45), Japan (22), Korea (18), Taiwan (10), India (1), other (1). | | measured |
 | TASE Data Hub | Free products contain no prices. Prices are paid: delayed online feed USD 500/month for distribution; end-of-day USD 100/month internal, USD 375 distribution. | | documented |
@@ -186,7 +187,7 @@ is **not measured**; test it with an unauthenticated request before relying on D
 | Finnhub `/search` | "TEVA" returns 11 results across listings (`TEVA`, `TEVA.TA`, German lines), with `TEVA.TA` twice under two descriptions. "leumi" and "elbit" return only `.TA` lines. `exchange=TA` filters to Tel Aviv. | Suffix `.TA` means `XTAE`. US results carry **no exchange**, so they need the US symbol list. |
 | Finnhub `/stock/symbol?exchange=US` | 31,159 rows with operating MIC (`OOTC` 17,616, `XNAS` 5,704, `XNYS` 2,937, `ARCX` 2,848, `BATS` 1,699, `XASE` 322, `TXSE` 32, `IEXG` 1), type and FIGI. One call. | Direct: `mic` + `symbol`. Cache daily. |
 | Finnhub `/stock/symbol?exchange=TA` | HTTP 401 "You don't have access to this resource." | |
-| Twelve Data `/symbol_search` | "TEVA" returns 30 rows, each with `mic_code` (`XTAE`, `XNYS`, `IEXG`, `XFRA` ...), currency and type. "leumi" returns `LUMI` on `XTAE`, the US OTC line and two bonds. 1 credit per call. | Direct: `mic_code` + `symbol`; segment MICs (`XNGS`) need mapping to `XNAS`. |
+| Twelve Data `/symbol_search` | "TEVA" returns 30 rows, each with `mic_code` (`XTAE`, `XNYS`, `IEXG`, `XFRA` ...), currency and type. "leumi" returns `LUMI` on `XTAE`, the US OTC line and two bonds. 1 credit per call [documented; not measured, because the probe ran before the scripts recorded Twelve Data's credit headers]. | Direct: `mic_code` + `symbol`; segment MICs (`XNGS`) need mapping to `XNAS`. |
 | Twelve Data `/stocks?mic_code=XTAE` | 1,613 TASE instruments in one call; some rows have a number as both symbol and name (for example "204"), so the list needs filtering. Reports currency `ILS` while search reports `ILA` for the same exchange. | Direct. Cache daily. |
 | Tiingo `/tiingo/utilities/search` | US and Canada only. | Needs a separate exchange lookup. |
 | Yahoo `/v1/finance/search` | "teva" returns `TEVA` (NYSE) and `TEVA.TA` (Tel Aviv) **with sector and industry**, plus noise from Sao Paulo. | Exchange codes (`NYQ`, `TLV`) map to MICs. |
@@ -215,7 +216,7 @@ none of these free sources provide it.
 |---|---|---|
 | Bank of Israel SDMX `EXR/1.0/RER_USD_ILS` | Official representative rate, CSV, no key: 2026-12-01 3.257, 2026-12-02 3.258, 2026-12-03 3.27. | measured |
 | Bank of Israel `PublicApi/GetExchangeRates` | USD 3.27, `lastUpdate` 2026-12-03 13:20:06 UTC (15:20 Israel). | measured |
-| Twelve Data `/exchange_rate` | 3.26581 with timestamp 14:10:00 UTC, received about a minute later; 1 credit. | measured |
+| Twelve Data `/exchange_rate` | 3.26581 with timestamp 14:10:00 UTC, received about a minute later. Costs 1 credit [documented; not measured]. | measured |
 | Finnhub `/forex/rates` | HTTP 403. | measured |
 | Tiingo `/tiingo/fx/top?tickers=usdils` | Empty list: no ILS pair. | measured |
 
@@ -260,7 +261,7 @@ From the scripts' ledger (every call they made), plus a few manual requests duri
 | Provider | Calls by the scripts | Of which refused | Published free limit | Share of daily limit |
 |---|---|---|---|---|
 | Finnhub REST | 574 | 8 (HTTP 403 for `.TA` and premium endpoints), 1 (HTTP 401 for the TASE symbol list) | 60 a minute | no daily limit |
-| Finnhub WebSocket | 3 connections, 7 symbols each | 0 | 1 connection, 50 symbols | n/a |
+| Finnhub WebSocket | 3 connections, 7 symbols each | 0 | 1 connection, 50 symbols (documented by third parties) | n/a |
 | Twelve Data | 118 credits | 23 (HTTP 404, TASE needs Pro) | 8 a minute, 800 a day | 15% |
 | Tiingo | 26 | 1 (HTTP 400, fundamentals beyond the Dow 30) | 50 an hour, 1,000 a day, 500 symbols a month | 3%; 5 unique symbols |
 | Yahoo (unofficial) | 14 | 1 (HTTP 401, batch quote needs a crumb) | none published | n/a |
@@ -281,12 +282,12 @@ The busiest sliding windows in the ledger **[measured]**: Finnhub 26 calls in 60
 |---|---|---|
 | US post-market beyond one short pass | Measured once, 21:41 to 21:56 UTC, on a quiet evening; not later in the session or on an earnings evening, when post-market volume is far higher | Rerun both freshness scripts with `--run-label us_post_market` around 00:00 UTC, and on an evening with large-cap earnings |
 | US overnight on BOATS (from 01:00 UTC) | The spike ended before 01:00 UTC; in any case no free source is left to measure: Pyth Hermes answers HTTP 401 without a paid key, and BOATS trades are not on the consolidated tape in real time | Only with a BOATS-licensed feed (paid). A free check that costs little: run `measure_finnhub_websocket.py --run-label us_overnight` for 15 minutes after 01:00 UTC on a weeknight before 7 December, to confirm the stream is silent |
-| US overnight on exchanges | Starts Sunday 6 December 2026, 21:00 New York (Monday 02:00 UTC) | From Monday 7 December 02:05 UTC: `measure_finnhub_websocket.py --run-label us_overnight_exchange`; check whether trades arrive for AAPL and NVDA and which condition codes they carry |
+| US overnight on exchanges | NYSE Arca starts Sunday 6 December 2026, 21:00 New York (Monday 02:00 UTC) per NYSE's FAQ; Nasdaq reportedly the same day (press reports) | From Monday 7 December 02:05 UTC: `measure_finnhub_websocket.py --run-label us_overnight_exchange`; check whether trades arrive for AAPL and NVDA and which condition codes they carry |
 | Pyth freshness | API key needed; keys come with paid plans | Not planned while Pyth is paid |
 | TASE opening, Friday session, thinly traded TASE stocks | Only TEVA, at the end of a Thursday session, was sampled, and only through Yahoo, which the owner has since excluded | With the M2 TASE source once chosen ([ADR 0012](../decisions/0012-free-tier-source-matrix.md), decision 1): Monday to Friday 08:00 to 08:30 UTC with TEVA plus a small cap; on a Friday before 11:45 UTC |
 | TASE Data Hub data | Registration was out of scope | After the owner decides to register: one call per free product, recording fields and HTTP reachability from the production server |
 | Composition of Finnhub's free stream | Finnhub does not document which venues the free stream carries | Compare a day's stream trade count and volume per symbol with the consolidated volume from a licensed source |
-| Finnhub at its 50-symbol stream limit | Only 7 symbols were subscribed | Subscribe 50 symbols and then a 51st; record whether the 51st is refused or silently dropped |
+| Finnhub at its 50-symbol stream limit (documented by third parties) | Only 7 symbols were subscribed | Subscribe 50 symbols and then a 51st; record whether the 51st is refused or silently dropped |
 | Meaning of Finnhub trade condition codes (`1`, `8`, `24`, `41`) | Finnhub's code table is linked from its docs as a separate document that could not be read here | Read the table linked from [Finnhub's WebSocket docs](https://finnhub.io/docs/api/websocket-trades); then check whether extended-hours trades are flagged |
 | Rate-limit behaviour when exceeded (HTTP 429 handling, penalties) | The polling schedules stayed under every limit (busiest windows above); the buckets as first sized would not have guaranteed it | A deliberate test against a throwaway key, if ever needed |
 

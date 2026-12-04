@@ -59,7 +59,7 @@ from the [ADR template](decisions/template.md). Grouped by area:
 | Term | Meaning |
 |---|---|
 | Board / map | One user-curated treemap. A member can own several; guests have one, stored in their browser. |
-| BOATS | Blue Ocean ATS, the main venue for overnight US stock trading (20:00 to 04:00 New York time, Sunday to Thursday nights). From 6 December 2026 Nasdaq and NYSE Arca also trade overnight, 21:00 to 04:00. |
+| BOATS | Blue Ocean ATS, the main venue for overnight US stock trading (20:00 to 04:00 New York time, Sunday to Thursday nights). From 6 December 2026 NYSE Arca also trades overnight, 21:00 to 04:00 (per NYSE's extended-hours FAQ), and Nasdaq reportedly does the same (press reports). |
 | Freshness | How old a price is by design: real-time, delayed by N minutes, or end-of-day. |
 | MIC | ISO 10383 Market Identifier Code, e.g. `XNYS` (NYSE), `XNAS` (Nasdaq), `XTAE` (Tel Aviv). |
 | Session | The trading period an instrument's market is in now: pre-market, regular, post-market, overnight, or closed. |
