@@ -483,7 +483,9 @@ the stock back.
 			</svg>
 			<span>
 				<strong>Sample data, not real prices.</strong>
-				This server shows illustrative values for development.
+				<span class="sample-data-detail">
+					This server shows illustrative values for development.
+				</span>
 			</span>
 		</p>
 	{/if}
@@ -1188,29 +1190,78 @@ the stock back.
 			display: none;
 		}
 
+		/* The first sentence carries the warning; the second waits for wider screens. */
+		.sample-data-detail {
+			display: none;
+		}
+
 		.board-title {
 			font-size: 1.375rem;
 		}
 
+		.market-sessions {
+			gap: 0.15rem 0.9rem;
+			margin-top: 0.3rem;
+			font-size: 0.75rem;
+		}
+
+		.board-heading {
+			gap: 0.35rem;
+		}
+
 		.board-heading-meta {
-			align-items: flex-start;
+			flex-direction: row;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0.15rem 0.6rem;
 			text-align: left;
 		}
 
+		.board-capacity {
+			font-size: 0.8125rem;
+		}
+
+		/*
+		 * The card's controls come first and its description moves under the legend, so the
+		 * board starts higher on a phone.
+		 */
 		.board-card {
 			flex: none;
-			padding: 0.625rem 0.625rem 0.75rem;
+			padding: 0.5rem 0.5rem 0.75rem;
 			border-radius: 14px;
 		}
 
+		.board-card-header {
+			display: contents;
+		}
+
 		.board-controls {
-			width: 100%;
+			order: 0;
+			flex-wrap: nowrap;
 			justify-content: space-between;
+			padding: 0 0 0.5rem 0.15rem;
 		}
 
 		.board-area {
+			order: 1;
 			flex: none;
-			height: 64dvh;
+			height: 62dvh;
+		}
+
+		.board-card-footer {
+			order: 2;
+			padding-inline: 0.25rem;
+		}
+
+		.board-description {
+			order: 3;
+			margin-top: 0.4rem;
+			padding-inline: 0.25rem;
+			font-size: 0.75rem;
+		}
+
+		.view-switch label {
+			padding: 0.3rem 0.75rem;
 		}
 	}
 </style>

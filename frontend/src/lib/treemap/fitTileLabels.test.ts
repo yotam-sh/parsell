@@ -139,4 +139,19 @@ describe('fitTileLabels', () => {
 			MAXIMUM_STATUS_CORNER_MARK_PX
 		);
 	});
+
+	it('shows a short name whole, and a long one only when most of it fits', () => {
+		const narrowTile = {
+			width: 80,
+			height: 120,
+			tickerLength: 4,
+			changeTextLength: 6,
+			priceTextLength: 7,
+			statusBadgeLength: 0,
+			hasSessionIcon: false,
+			hasStatusCue: false
+		};
+		expect(fitTileLabels({ ...narrowTile, nameLength: 10 }).showName).toBe(true);
+		expect(fitTileLabels({ ...narrowTile, nameLength: 30 }).showName).toBe(false);
+	});
 });

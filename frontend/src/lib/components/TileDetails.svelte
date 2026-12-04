@@ -94,7 +94,9 @@ source, and whether the tile's size is estimated.
 				{formatPriceAge(measurePriceAgeSeconds(quote, clock.nowMilliseconds))} at {pricedAtTime}
 			</dd>
 			<dt>Source</dt>
-			<dd>{quote.source_provider}</dd>
+			<dd>
+				{quote.source_provider === 'fixtures' ? 'Sample data (fixtures)' : quote.source_provider}
+			</dd>
 			<dt>Size</dt>
 			<dd>
 				{#if sizeEstimated}

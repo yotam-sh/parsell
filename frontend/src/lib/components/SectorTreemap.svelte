@@ -17,6 +17,7 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 	import type { PriceClock } from '#lib/live/priceClock.svelte.ts';
 	import { tileEnterTransition, tileExitTransition } from '#lib/motion/boardMotion.ts';
 	import { formatChangePercent } from '#lib/quotes/describeQuote.ts';
+	import { fitSectorHeader } from '#lib/treemap/fitSectorHeader.ts';
 	import {
 		layoutTreemapTiles,
 		summarizeGroupChange,
@@ -56,6 +57,8 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 
 	/** Header strip height; groups too small for it get none (the tooltip names the sector). */
 	const GROUP_HEADER_HEIGHT_PX = 24;
+	/** The header's font size (0.8125rem), for estimating what fits. */
+	const GROUP_HEADER_FONT_PX = 13;
 
 	const layout = $derived(
 		layoutTreemapTiles(profiles, {
@@ -103,6 +106,12 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 				summary.changePercent === null
 					? undefined
 					: resolveChangeTextHex(Number(summary.changePercent.toFixed(2)), paletteName)}
+			{@const headerFit = fitSectorHeader({
+				width: group.width,
+				nameLength: group.groupName.length,
+				changeTextLength: changeText.length + (summary.mixesOpenAndClosedMarkets ? 1 : 0),
+				fontPx: GROUP_HEADER_FONT_PX
+			})}
 			<div
 				class="sector-header"
 				title={GROUP_CHANGE_EXPLANATION}
@@ -111,7 +120,9 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 				style:height="{GROUP_HEADER_HEIGHT_PX}px"
 			>
 				<span class="sector-name">{group.groupName}</span>
-				{#if summary.mixesOpenAndClosedMarkets}
+				{#if !headerFit.showChange}
+					<!-- Too narrow for the change beside the name: the name alone reads better. -->
+				{:else if summary.mixesOpenAndClosedMarkets}
 					{@const noteId = `sector-note-${groupIndex}`}
 					<button
 						type="button"

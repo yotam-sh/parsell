@@ -34,14 +34,14 @@ interface ChangeColorPalette {
 
 /** The board card's surface (`--card-background-color`); dimmed fills move toward it. */
 export const BOARD_BACKGROUND_COLOR: OklchColor = {
-	lightness: 0.19,
+	lightness: 0.205,
 	chroma: 0.008,
 	hueDegrees: 260
 };
 
 /** The raised surface of popovers and the details card (`--raised-background-color`). */
 export const RAISED_SURFACE_COLOR: OklchColor = {
-	lightness: 0.23,
+	lightness: 0.245,
 	chroma: 0.009,
 	hueDegrees: 260
 };
@@ -73,8 +73,15 @@ export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPa
  * chroma it keeps. Strong enough to read as "main hours are off" at a glance, weak enough
  * that the direction of the move stays visible.
  */
-const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.4;
-const OFF_HOURS_CHROMA_KEPT = 0.45;
+const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.35;
+const OFF_HOURS_CHROMA_KEPT = 0.6;
+
+/**
+ * Below 1, small moves get proportionally more color than large ones (strength =
+ * (|change| / 3%) ^ exponent). Most daily moves are within ±1%; on a linear scale they all read
+ * as the same gray. Still monotonic: a bigger move is always a stronger color.
+ */
+const SMALL_MOVE_EMPHASIS_EXPONENT = 0.7;
 
 export const LIGHT_TEXT_COLOR: OklchColor = { lightness: 0.985, chroma: 0, hueDegrees: 0 };
 export const DARK_TEXT_COLOR: OklchColor = { lightness: 0.17, chroma: 0.01, hueDegrees: 260 };
@@ -82,8 +89,8 @@ export const DARK_TEXT_COLOR: OklchColor = { lightness: 0.17, chroma: 0.01, hueD
 /**
  * The fill for a change percentage, before any session dimming.
  *
- * Lightness and chroma move linearly from the neutral midpoint to the side's full color, so
- * equal steps in change are equal perceptual steps; beyond ±3% the color stays at full strength.
+ * Lightness and chroma move from the neutral midpoint to the side's full color by the eased
+ * strength (see {@link SMALL_MOVE_EMPHASIS_EXPONENT}); beyond ±3% the color stays at full strength.
  */
 export function colorForChangePercent(
 	changePercent: number,
@@ -91,7 +98,9 @@ export function colorForChangePercent(
 ): OklchColor {
 	const palette = CHANGE_COLOR_PALETTES[paletteName];
 	const sideColor = changePercent < 0 ? palette.lossColor : palette.gainColor;
-	const strength = Math.min(1, Math.abs(changePercent) / FULL_STRENGTH_CHANGE_PERCENT);
+	const strength =
+		Math.min(1, Math.abs(changePercent) / FULL_STRENGTH_CHANGE_PERCENT) **
+		SMALL_MOVE_EMPHASIS_EXPONENT;
 	return mapOklchIntoSrgbGamut({
 		lightness:
 			NEUTRAL_CHANGE_COLOR.lightness +
@@ -271,5 +280,5 @@ export function resolveChangeTextHex(
 
 const changeTextHexCache = new Map<string, string>();
 
-/** `--text-muted-color`: an unchanged value reads as neutral text. */
+/** `--text-muted-color` in app.css: an unchanged value reads as neutral text. */
 export const NEUTRAL_CHANGE_TEXT_HEX = '#a0a5ac';

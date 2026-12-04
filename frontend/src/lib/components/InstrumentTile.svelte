@@ -79,7 +79,8 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 			priceTextLength: priceText.length,
 			statusBadgeLength: statusBadgeText?.length ?? 0,
 			hasSessionIcon,
-			hasStatusCue: statusCue !== null
+			hasStatusCue: statusCue !== null,
+			nameLength: profile.name.length
 		})
 	);
 	const recentPriceMove = $derived(quoteCell.recentPriceMove);
@@ -210,8 +211,13 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		overflow: hidden;
 		cursor: pointer;
 		contain: strict;
-		/* A faint top highlight gives the tile a surface without touching its fill color. */
-		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
+		/*
+		 * A faint top highlight and hairline give the tile a surface without touching its fill
+		 * color (the contrast tests measure the flat fill).
+		 */
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.08),
+			inset 0 0 0 1px rgb(255 255 255 / 0.035);
 		transition:
 			background-color 400ms ease-out,
 			box-shadow var(--duration-quick) var(--ease-out);
@@ -223,8 +229,8 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 
 	.instrument-tile:hover {
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.07),
-			inset 0 0 0 1.5px rgb(255 255 255 / 0.55);
+			inset 0 1px 0 rgb(255 255 255 / 0.08),
+			inset 0 0 0 1.5px rgb(255 255 255 / 0.6);
 	}
 
 	.instrument-tile:focus-visible {
@@ -243,10 +249,16 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* The session icon names the session; smaller than the ticker so it qualifies, not shouts. */
+	.ticker :global(.session-icon) {
+		width: 0.62em;
+		height: 0.62em;
+	}
+
 	.ticker {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.25em;
+		gap: 0.3em;
 		font-size: var(--ticker-font-size);
 		font-weight: 650;
 		letter-spacing: -0.01em;
