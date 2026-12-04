@@ -7,6 +7,7 @@ tabbing outside closes it.
 -->
 <script lang="ts">
 	import type { InstrumentProfile } from '#lib/api/types.ts';
+	import type { ChangeColorPaletteName } from '#lib/color/changeColorScale.ts';
 	import type { InstrumentQuoteCell } from '#lib/live/instrumentQuoteStore.svelte.ts';
 	import type { PriceClock } from '#lib/live/priceClock.svelte.ts';
 	import FloatingPanel from './FloatingPanel.svelte';
@@ -18,12 +19,14 @@ tabbing outside closes it.
 		quoteCell: InstrumentQuoteCell;
 		clock: PriceClock;
 		sizeEstimated: boolean;
+		paletteName: ChangeColorPaletteName;
 		anchor: ScreenPoint;
 		onRemove: () => void;
 		onClose: (options: { returnFocusToTile: boolean }) => void;
 	}
 
-	let { profile, quoteCell, clock, sizeEstimated, anchor, onRemove, onClose }: Props = $props();
+	let { profile, quoteCell, clock, sizeEstimated, paletteName, anchor, onRemove, onClose }: Props =
+		$props();
 
 	let menuElement: HTMLDivElement | undefined = $state();
 	let removeButton: HTMLButtonElement | undefined = $state();
@@ -69,7 +72,7 @@ tabbing outside closes it.
 			}
 		}}
 	>
-		<TileDetails {profile} {quoteCell} {clock} {sizeEstimated} />
+		<TileDetails {profile} {quoteCell} {clock} {sizeEstimated} {paletteName} />
 		<div class="tile-menu-actions">
 			<button bind:this={removeButton} type="button" class="remove-button" onclick={onRemove}>
 				Remove {profile.ticker} from board
@@ -101,7 +104,7 @@ tabbing outside closes it.
 		min-height: 2rem;
 		padding: 0.3rem 0.75rem;
 		border: 1px solid var(--control-border-color);
-		border-radius: 6px;
+		border-radius: var(--radius-small);
 		background: var(--control-background-color);
 		color: var(--text-color);
 		font: inherit;

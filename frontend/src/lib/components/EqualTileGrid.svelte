@@ -49,7 +49,7 @@ sector view. Below a minimum readable tile size the grid scrolls instead of shri
 	/** Smallest tile that still fits a ticker, change and status badge comfortably. */
 	const MINIMUM_TILE_WIDTH_PX = 88;
 	const MINIMUM_TILE_HEIGHT_PX = 64;
-	const GRID_GAP_PX = 3;
+	const GRID_GAP_PX = 4;
 
 	const grid = $derived(
 		layoutEqualGrid(profiles.length, {

@@ -137,6 +137,20 @@ describe('AddInstrumentDialog', () => {
 		);
 	});
 
+	it('closes with Escape from the search field', async () => {
+		const { onClose, input } = renderDialog();
+		await fireEvent.keyDown(input, { key: 'Escape' });
+		expect(onClose).toHaveBeenCalled();
+	});
+
+	it('moves up from the first match to the last (arrows wrap both ways)', async () => {
+		const { input } = renderDialog();
+		await fireEvent.input(input, { target: { value: 'n' } });
+		await screen.findAllByRole('option');
+		await fireEvent.keyDown(input, { key: 'ArrowUp' });
+		expect(input.getAttribute('aria-activedescendant')).toBe('instrument-search-results-option-1');
+	});
+
 	it('closes from its close button', async () => {
 		const { onClose } = renderDialog();
 		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));

@@ -1,11 +1,16 @@
 <!--
 @component
-Everything known about one tile's price (ADR 0008 tooltip): name, price with currency, change
-and its baseline, the regular-session move during extended hours, session, how current the
-price is, its age, its source, and whether the tile's size is estimated.
+Everything known about one tile's price (ADR 0008 tooltip), as a small card: ticker, name,
+exchange and sector; the price with currency and the change with its baseline; the
+regular-session move during extended hours; session, how current the price is, its age, its
+source, and whether the tile's size is estimated.
 -->
 <script lang="ts">
 	import type { InstrumentProfile } from '#lib/api/types.ts';
+	import {
+		resolveChangeTextHex,
+		type ChangeColorPaletteName
+	} from '#lib/color/changeColorScale.ts';
 	import type { InstrumentQuoteCell } from '#lib/live/instrumentQuoteStore.svelte.ts';
 	import type { PriceClock } from '#lib/live/priceClock.svelte.ts';
 	import { classifyPriceStatus, measurePriceAgeSeconds } from '#lib/quotes/classifyPriceStatus.ts';
@@ -27,9 +32,11 @@ price is, its age, its source, and whether the tile's size is estimated.
 		clock: PriceClock;
 		/** True when the tile's area stands in for an unknown market cap (By sector view). */
 		sizeEstimated: boolean;
+		/** The board's palette, so the change is written in the same hues as the tiles. */
+		paletteName: ChangeColorPaletteName;
 	}
 
-	let { profile, quoteCell, clock, sizeEstimated }: Props = $props();
+	let { profile, quoteCell, clock, sizeEstimated, paletteName }: Props = $props();
 
 	const quote = $derived(quoteCell.quote);
 	const priceStatus = $derived(
@@ -52,19 +59,25 @@ price is, its age, its source, and whether the tile's size is estimated.
 </script>
 
 <div class="tile-details">
-	<p class="details-name">{profile.name}</p>
-	<p class="details-identity">
-		{profile.ticker} · {profile.exchange_name} · {sectorGroupNameFor(profile)}
-	</p>
+	<div class="details-heading">
+		<p class="details-ticker">{profile.ticker}</p>
+		<p class="details-name">{profile.name}</p>
+	</div>
+	<p class="details-identity">{profile.exchange_name} · {sectorGroupNameFor(profile)}</p>
 	{#if quote && priceStatus}
+		<div class="details-quote">
+			<span class="details-price numeric">
+				{formatPrice(quote.last_price, quote.currency_code)}
+			</span>
+			<span
+				class="details-change numeric"
+				style:color={resolveChangeTextHex(Number(quote.change_percent.toFixed(2)), paletteName)}
+			>
+				{formatChangePercent(quote.change_percent)}
+			</span>
+			<span class="details-baseline">{describeChangeBaseline(quote.session)}</span>
+		</div>
 		<dl>
-			<dt>Price</dt>
-			<dd class="numeric">{formatPrice(quote.last_price, quote.currency_code)}</dd>
-			<dt>Change</dt>
-			<dd>
-				<span class="numeric">{formatChangePercent(quote.change_percent)}</span>
-				{describeChangeBaseline(quote.session)}
-			</dd>
 			{#if isExtendedHours}
 				<dt>Regular session</dt>
 				<dd class="numeric">{formatChangePercent(quote.regular_session_change_percent)}</dd>
@@ -101,30 +114,72 @@ price is, its age, its source, and whether the tile's size is estimated.
 <style>
 	.tile-details {
 		display: grid;
-		gap: 0.35rem;
+		gap: 0.2rem;
+		min-width: 15rem;
 		font-size: 0.8125rem;
-		line-height: 1.35;
+		line-height: 1.4;
 	}
 
 	p {
 		margin: 0;
 	}
 
-	.details-name {
-		font-weight: 650;
+	.details-heading {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		min-width: 0;
+	}
+
+	.details-ticker {
 		font-size: 0.9375rem;
+		font-weight: 650;
+		letter-spacing: -0.01em;
+	}
+
+	.details-name {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+		color: var(--text-color);
 	}
 
 	.details-identity,
-	.details-waiting {
+	.details-waiting,
+	.details-baseline {
 		color: var(--text-muted-color);
+	}
+
+	.details-quote {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.1rem 0.6rem;
+		margin: 0.55rem 0 0.15rem;
+	}
+
+	.details-price {
+		font-size: 1.375rem;
+		font-weight: 600;
+		letter-spacing: -0.02em;
+	}
+
+	.details-change {
+		font-size: 0.9375rem;
+	}
+
+	.details-baseline {
+		flex-basis: 100%;
+		font-size: 0.75rem;
 	}
 
 	dl {
 		display: grid;
 		grid-template-columns: auto 1fr;
-		gap: 0.2rem 0.75rem;
-		margin: 0.25rem 0 0;
+		gap: 0.25rem 1rem;
+		margin: 0.5rem 0 0;
+		padding-top: 0.6rem;
+		border-top: 1px solid var(--hairline-color);
 	}
 
 	dt {

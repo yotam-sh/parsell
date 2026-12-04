@@ -1,8 +1,8 @@
 <!--
 @component
-The key to the board: the color scale, what dimming and the session icons mean, the status
-cues (corner mark, dashed edge), the sector "*", and which markets are open right now. Colors
-are sampled from the same scale as tiles.
+The key to the board, in the board card's footer: the color scale, what dimming and the session
+icons mean, the status cues (corner mark, dashed edge) and the sector "*". Colors are sampled
+from the same scale as tiles. Which markets are open is said in the board's heading.
 -->
 <script lang="ts">
 	import {
@@ -11,16 +11,13 @@ are sampled from the same scale as tiles.
 		FULL_STRENGTH_CHANGE_PERCENT,
 		type ChangeColorPaletteName
 	} from '#lib/color/changeColorScale.ts';
-	import { describeSession } from '#lib/quotes/describeQuote.ts';
-	import type { MarketSessionSummaryItem } from '#lib/quotes/summarizeMarketSessions.ts';
 	import SessionIcon from './SessionIcon.svelte';
 
 	interface Props {
 		paletteName: ChangeColorPaletteName;
-		marketSessions: MarketSessionSummaryItem[];
 	}
 
-	let { paletteName, marketSessions }: Props = $props();
+	let { paletteName }: Props = $props();
 </script>
 
 <div class="board-legend">
@@ -55,25 +52,16 @@ are sampled from the same scale as tiles.
 		<span class="asterisk" aria-hidden="true">*</span>
 		Sector mixes open and closed markets; closed ones count their last session
 	</span>
-	{#if marketSessions.length > 0}
-		<p class="market-sessions">
-			{#each marketSessions as item, index (item.session)}
-				{#if index > 0}<span class="separator" aria-hidden="true">·</span>{/if}
-				<span>{item.exchangeNames.join(', ')}: {describeSession(item.session).toLowerCase()}</span>
-			{/each}
-		</p>
-	{/if}
 </div>
 
 <style>
 	.board-legend {
-		flex: 1 1 24rem;
-		min-width: 0;
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem 1rem;
+		gap: 0.45rem 1.25rem;
 		font-size: 0.75rem;
+		line-height: 1.3;
 		color: var(--text-muted-color);
 	}
 
@@ -81,21 +69,26 @@ are sampled from the same scale as tiles.
 	.legend-item {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.35rem;
+		gap: 0.4rem;
 		white-space: nowrap;
 	}
 
+	.legend-scale {
+		color: var(--text-color);
+	}
+
 	.scale-bar {
-		width: 7rem;
-		height: 0.55rem;
-		border-radius: 3px;
+		width: 7.5rem;
+		height: 0.5rem;
+		border-radius: 999px;
+		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 	}
 
 	.dimmed-swatch {
 		width: 0.8rem;
 		height: 0.8rem;
-		border-radius: 2px;
-		border: 1px solid var(--panel-border-color);
+		border-radius: 3px;
+		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
 	}
 
 	/* Miniature tiles drawn like the real cues (InstrumentTile.svelte). */
@@ -104,7 +97,7 @@ are sampled from the same scale as tiles.
 		flex: none;
 		width: 0.9rem;
 		height: 0.9rem;
-		border-radius: 2px;
+		border-radius: 3px;
 		background: var(--control-selected-background-color);
 		color: var(--text-color);
 	}
@@ -133,12 +126,9 @@ are sampled from the same scale as tiles.
 		font-variant-numeric: tabular-nums;
 	}
 
-	.market-sessions {
-		margin: 0;
-		color: var(--text-color);
-	}
-
-	.separator {
-		margin-inline: 0.5em;
+	@media (max-width: 640px) {
+		.legend-item {
+			white-space: normal;
+		}
 	}
 </style>

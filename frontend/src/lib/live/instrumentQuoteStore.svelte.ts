@@ -33,6 +33,13 @@ export class InstrumentQuoteStore {
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	#latestQuotesByInstrumentId = new Map<InstrumentId, Quote>();
 	#priceMoveSequence = 0;
+	/**
+	 * Grows whenever any instrument's session changes (rarely: at session boundaries). Board-level
+	 * summaries read it first. Svelte does not track state that the reading `$derived` itself
+	 * created, so a summary that is the first to ask for a cell (the market line in the heading
+	 * renders before the tiles) would otherwise never see that cell's later sessions.
+	 */
+	sessionChangeCount = $state(0);
 
 	/**
 	 * The live cell for one instrument, created empty if no quote has arrived yet. Reading
@@ -58,7 +65,10 @@ export class InstrumentQuoteStore {
 			const cell = this.quoteCellFor(quote.instrument_id);
 			this.#latestQuotesByInstrumentId.set(quote.instrument_id, quote);
 			cell.quote = quote;
-			if (cell.session !== quote.session) cell.session = quote.session;
+			if (cell.session !== quote.session) {
+				cell.session = quote.session;
+				this.sessionChangeCount += 1;
+			}
 			if (priceMove) {
 				this.#priceMoveSequence += 1;
 				cell.recentPriceMove = { direction: priceMove, sequence: this.#priceMoveSequence };
