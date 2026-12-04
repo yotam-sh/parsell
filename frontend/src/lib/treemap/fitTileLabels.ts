@@ -16,20 +16,20 @@
 /** Inner padding between the tile edge and its text. */
 export const TILE_TEXT_PADDING_PX = 4;
 /** Smallest ticker worth showing; below this a tile shows no text. */
-export const MINIMUM_TICKER_FONT_PX = 11;
+export const MINIMUM_TICKER_FONT_PX = 12;
 export const MAXIMUM_TICKER_FONT_PX = 28;
-/** Change, status, price and name text. 10 px is the floor for legible digits. */
-export const MINIMUM_DETAIL_FONT_PX = 10;
+/** Change, status, price and name text. 11 px keeps digits comfortable on a dense board. */
+export const MINIMUM_DETAIL_FONT_PX = 11;
 export const MAXIMUM_DETAIL_FONT_PX = 16;
 /**
  * Price and name need detail text at least this large: on smaller tiles ticker and change are
  * the whole message, and extra 10 px lines only crowd them (the tooltip has the rest).
  */
-export const MINIMUM_PRICE_DETAIL_FONT_PX = 11;
+export const MINIMUM_PRICE_DETAIL_FONT_PX = 12;
 
 /** Average advance of one character, as a fraction of the font size. */
 const TICKER_CHARACTER_WIDTH_EM = 0.68; // bold capitals
-const DIGIT_CHARACTER_WIDTH_EM = 0.6; // tabular digits and signs
+const DIGIT_CHARACTER_WIDTH_EM = 0.68; // tabular digits, signs and the wider % sign (Inter)
 const NAME_CHARACTER_WIDTH_EM = 0.55; // mixed-case words
 const LINE_HEIGHT_EM = 1.2;
 /** The status badge has its own padding and a little vertical breathing room. */
@@ -42,7 +42,7 @@ const STATUS_BADGE_LINE_HEIGHT_EM = 1.5;
 export const MINIMUM_STATUS_CUE_TILE_SIDE_PX = 6;
 /** The corner mark for delayed and end-of-day prices: a fraction of the shorter side, bounded. */
 export const MINIMUM_STATUS_CORNER_MARK_PX = 5;
-export const MAXIMUM_STATUS_CORNER_MARK_PX = 14;
+export const MAXIMUM_STATUS_CORNER_MARK_PX = 16;
 const STATUS_CORNER_MARK_SIDE_FRACTION = 0.25;
 /**
  * Room a name needs when its length is unknown. With a known length, a name shows only whole:
@@ -180,9 +180,11 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	usedHeight += detailLineHeight;
 
 	const nameCharactersNeeded = inputs.nameLength ?? MINIMUM_VISIBLE_NAME_CHARACTERS;
+	// The name is the least needed line: it also wants one spare line of room, so a tile that
+	// is already full (ticker, change, badge, price) is not packed to the edges.
 	fit.showName = fitsLine(
 		nameCharactersNeeded * NAME_CHARACTER_WIDTH_EM * detailFontPx,
-		detailLineHeight
+		detailLineHeight * 2
 	);
 	return fit;
 }
