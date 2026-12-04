@@ -13,7 +13,7 @@ The browser talks only to Parsell's own API: [docs/api/contract.md](../docs/api/
 | Path                                  | Holds                                                                                                                                |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/routes/+page.svelte`             | The homepage: the guest board (`/`). Member routes arrive with M5                                                                    |
-| `src/routes/dev/performance-harness/` | 200-tile measurement page; not found unless running the dev server or a harness build                                                |
+| `src/routes/dev/performance-harness/` | Route of the 200-tile measurement page; only the dev server and harness builds contain the harness                                   |
 | `src/lib/api/`                        | `openapi.json` (exported by the backend), `schema.d.ts` (generated), named type aliases, HTTP client                                 |
 | `src/lib/live/`                       | The one WebSocket per page (`LiveQuoteConnection`), the message reducer, per-instrument reactive quote cells, the shared price clock |
 | `src/lib/board/`                      | Guest board rules (25-stock cap, saved form), the reactive `GuestBoardStore`, the screen's injectable dependencies                   |
@@ -22,6 +22,7 @@ The browser talks only to Parsell's own API: [docs/api/contract.md](../docs/api/
 | `src/lib/quotes/`                     | Staleness classification, wording and number formatting, the market-status line                                                      |
 | `src/lib/components/`                 | Svelte components; `InstrumentTile.svelte` is shared by both views                                                                   |
 | `src/lib/motion/`                     | Layout enter and exit transitions, reduced-motion handling                                                                           |
+| `src/lib/performance/`                | The performance harness and its synthetic 200-tile board                                                                             |
 | `scripts/`                            | `report-first-load-javascript.js`, the bundle budget check                                                                           |
 
 Imports use SvelteKit 3's subpath imports with the real file name, for example
@@ -150,7 +151,9 @@ The harness is at `/dev/performance-harness?tiles=200&view=by_sector` (or `view=
 the dev server it always exists; for production numbers build with
 `VITE_PARSELL_PERFORMANCE_HARNESS=true npm run build`, run `npm run preview`, and call
 `window.parsellPerformanceHarness.measureTicks(200, 1)` or `.measureRelayout(5)` from the console
-or a browser driver. A normal build answers "not found" there.
+or a browser driver. A normal build answers "not found" there and contains none of the harness
+code: `__PARSELL_PERFORMANCE_HARNESS__` (set in `vite.config.ts`) is `false`, so the bundler
+drops it (`grep -r parsellPerformanceHarness build/` finds nothing).
 
 ### Latest numbers (2026-12-04, M3)
 
