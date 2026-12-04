@@ -919,7 +919,10 @@ the stock back.
 		padding: 0.75rem 1rem 0.875rem;
 		border: 1px solid var(--hairline-color);
 		border-radius: var(--radius-large);
-		background: var(--card-background-color);
+		/* Lit from above: a touch lighter at the top edge, the card color everywhere else. */
+		background:
+			linear-gradient(to bottom, rgb(255 255 255 / 0.025), transparent 6rem),
+			var(--card-background-color);
 		box-shadow: var(--shadow-card);
 	}
 
@@ -1245,7 +1248,7 @@ the stock back.
 		.board-area {
 			order: 1;
 			flex: none;
-			height: 62dvh;
+			height: 70dvh;
 		}
 
 		.board-card-footer {

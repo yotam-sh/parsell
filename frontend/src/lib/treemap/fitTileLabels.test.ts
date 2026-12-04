@@ -35,8 +35,12 @@ describe('fitTileLabels', () => {
 		expect(visibleLines({ ...AAPL_LABELS, width: 70, height: 44 })).toEqual(['ticker', 'change']);
 	});
 
+	it('keeps a small tile to ticker and change rather than add 10 px lines', () => {
+		expect(visibleLines({ ...AAPL_LABELS, width: 96, height: 58 })).toEqual(['ticker', 'change']);
+	});
+
 	it('adds price and name as space allows', () => {
-		expect(visibleLines({ ...AAPL_LABELS, width: 96, height: 58 })).toEqual([
+		expect(visibleLines({ ...AAPL_LABELS, width: 150, height: 64 })).toEqual([
 			'ticker',
 			'change',
 			'price'

@@ -21,6 +21,11 @@ export const MAXIMUM_TICKER_FONT_PX = 28;
 /** Change, status, price and name text. 10 px is the floor for legible digits. */
 export const MINIMUM_DETAIL_FONT_PX = 10;
 export const MAXIMUM_DETAIL_FONT_PX = 16;
+/**
+ * Price and name need detail text at least this large: on smaller tiles ticker and change are
+ * the whole message, and extra 10 px lines only crowd them (the tooltip has the rest).
+ */
+export const MINIMUM_PRICE_DETAIL_FONT_PX = 11;
 
 /** Average advance of one character, as a fraction of the font size. */
 const TICKER_CHARACTER_WIDTH_EM = 0.68; // bold capitals
@@ -166,6 +171,7 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	}
 
 	if (
+		detailFontPx < MINIMUM_PRICE_DETAIL_FONT_PX ||
 		!fitsLine(inputs.priceTextLength * DIGIT_CHARACTER_WIDTH_EM * detailFontPx, detailLineHeight)
 	) {
 		return fit;
