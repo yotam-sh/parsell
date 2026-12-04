@@ -74,8 +74,8 @@ export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPa
  * chroma it keeps. Strong enough to read as "main hours are off" at a glance, weak enough
  * that the direction of the move stays visible.
  */
-const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.32;
-const OFF_HOURS_CHROMA_KEPT = 0.7;
+const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.3;
+const OFF_HOURS_CHROMA_KEPT = 0.8;
 
 /**
  * Below 1, small moves get proportionally more color than large ones (strength =

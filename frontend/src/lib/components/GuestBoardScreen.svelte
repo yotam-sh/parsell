@@ -880,6 +880,19 @@ the stock back.
 		color: var(--text-color);
 	}
 
+	/* The chip's tint repeats its state: open green, extended hours amber, closed neutral. */
+	.market-session.session-regular {
+		border-color: rgb(76 195 138 / 0.35);
+		background: rgb(76 195 138 / 0.08);
+	}
+
+	.market-session.session-pre_market,
+	.market-session.session-post_market,
+	.market-session.session-overnight {
+		border-color: rgb(226 191 118 / 0.35);
+		background: rgb(226 191 118 / 0.08);
+	}
+
 	.market-session :global(.session-icon) {
 		width: 0.95em;
 		height: 0.95em;

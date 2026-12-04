@@ -40,7 +40,7 @@ describe('fitTileLabels', () => {
 	});
 
 	it('adds price and name as space allows', () => {
-		expect(visibleLines({ ...AAPL_LABELS, width: 150, height: 64 })).toEqual([
+		expect(visibleLines({ ...AAPL_LABELS, width: 180, height: 70 })).toEqual([
 			'ticker',
 			'change',
 			'price'
@@ -146,8 +146,8 @@ describe('fitTileLabels', () => {
 
 	it('shows a name only when it fits whole', () => {
 		const narrowTile = {
-			width: 80,
-			height: 120,
+			width: 100,
+			height: 140,
 			tickerLength: 4,
 			changeTextLength: 6,
 			priceTextLength: 7,

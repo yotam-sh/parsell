@@ -24,12 +24,12 @@
 
 :root {
 	color-scheme: dark;
-	/* Surfaces, darkest to most raised: oklch(0.135 / 0.205 / 0.245, about 0.008 260). */
-	--page-background-color: #07080b;
+	/* Surfaces, darkest to most raised: oklch(0.12 / 0.205 / 0.245, about 0.008 260). */
+	--page-background-color: #050608;
 	--card-background-color: #15171b;
 	--raised-background-color: #1e2125;
 	--panel-background-color: var(--raised-background-color);
-	--hairline-color: #272a2f;
+	--hairline-color: #2a2d32;
 	--panel-border-color: #303338;
 	--control-background-color: #1e2125;
 	--control-border-color: #303338;
@@ -43,7 +43,7 @@
 	--accent-background-color: #eceff2;
 	--accent-hover-background-color: #ffffff;
 	--accent-border-color: #eceff2;
-	--accent-text-color: #07080b;
+	--accent-text-color: #050608;
 	--sample-notice-background-color: #1f1707;
 	--sample-notice-border-color: #4a3a17;
 	--sample-notice-text-color: #e2bf76;
@@ -55,8 +55,8 @@
 	--radius-medium: 10px;
 	--radius-large: 16px;
 	--shadow-card:
-		inset 0 1px 0 rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.5),
-		0 18px 40px -16px rgb(0 0 0 / 0.8);
+		inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 0 1px rgb(0 0 0 / 0.6),
+		0 24px 48px -12px rgb(0 0 0 / 0.9);
 	--shadow-raised:
 		0 0 0 1px rgb(0 0 0 / 0.35), 0 16px 40px -8px rgb(0 0 0 / 0.65), 0 4px 12px rgb(0 0 0 / 0.3);
 	/* Quick and eased (owner, 2026-12-04): 120 to 240 ms. */
