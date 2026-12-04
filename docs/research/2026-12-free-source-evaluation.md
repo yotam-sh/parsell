@@ -16,7 +16,9 @@ Scripts and rerun instructions: [`spikes/2026-12-free-market-data/`](../../spike
 
 1. **US regular session: three free sources are fresh** (all measured): Finnhub's stream
    (trade lag about 0.2 s), Tiingo's IEX prices (about 2 s for liquid names) and Finnhub
-   `/quote` (about 20 s). Prices agree within a few basis points.
+   `/quote` (about 20 s). Prices agree within a few basis points. Twelve Data Basic's
+   `/quote` is not fresh: it serves the close of a 1-minute bar that had ended **at least
+   66 s** before receipt.
 2. **US extended hours: only Finnhub's free stream and Yahoo moved.** Finnhub `/quote` and
    Twelve Data Basic return the last regular close all through pre-market and post-market.
    Tiingo's IEX prices are minutes to hours old outside regular hours. **In post-market the
@@ -56,10 +58,16 @@ Scripts and rerun instructions: [`spikes/2026-12-free-market-data/`](../../spike
   minus quote timestamp**. Lag mixes the source's delay with the time since the instrument
   last traded, so each run includes liquid names (AAPL, NVDA, SPY) and a thinly traded one
   (CKX on NYSE American, whose first trade of the day came 23 minutes after the open).
-- **Which timestamp.** Finnhub `t`; Twelve Data `last_quote_at` (falls back to bar start);
+- **Which timestamp.** Finnhub `t`; Twelve Data the **end** of the 1-minute bar whose close
+  it returns (`timestamp` plus one minute), because the close is the bar's last trade;
   Tiingo `timestamp` of `tngoLast` (the free plan returned `last` and `lastSaleTimestamp` as
   null); Yahoo the start of the newest 1-minute bar, which for the bar in progress is the
-  time of its latest update.
+  time of its latest update. **Correction after review:** the first version of this document
+  used Twelve Data's `last_quote_at` and reported a lag of about 6 s. That field is the
+  start of the minute in which the request was made, not the time of the price: every
+  regular-session sample was taken at second 06, carried `last_quote_at` = that minute's
+  start, and served a bar that had started two minutes earlier. The figures below are
+  recomputed from the bar start saved in the raw results.
 - **Price agreement.** Each REST price is compared with the most recent Finnhub stream trade
   received at or before the same moment (at most 2 minutes earlier), in basis points.
 - **Stream cadence** (`measure_finnhub_websocket.py`). One Finnhub WebSocket connection
@@ -95,7 +103,7 @@ unless marked.
 |---|---|---|---|---|
 | **Finnhub WebSocket** (trades) | Live but sparse. Trade lag about 0 s (median −0.2 s, within clock offset). Median gap between updates: NVDA 3.4 s, TSLA 30 s, AAPL 40 s, SPY 3.9 min; **no trades** for TEVA, CKX, CIZN in 17 min. | Trade lag median 0.1 to 0.2 s, worst 9.4 s (opening burst). Median gap: NVDA 0.3 s, AAPL 0.4 s, TSLA 1.3 s. **SPY: 1 trade in 16 min**, TEVA 6, CKX and CIZN none. | **Nearly silent.** In 12 min: NVDA 4 trades (median gap 76 s), SPY 1, AAPL, TSLA, TEVA, CKX and CIZN none. The few trades arrived with about 0 s lag. | not measured |
 | **Finnhub `/quote`** | **Previous close**: `t` stayed at 21:00 UTC of the previous day for all 46 samples of 5 symbols. | AAPL 20.0 s / 32.0 s, NVDA 17.2 / 32.2 s, SPY 17.4 / 32.3 s, TEVA 25.7 s (49 samples each). CKX moves only when it trades (first trade 14:53). | **Regular close**: `t` stayed at 21:00:00 for all 15 samples of 5 symbols (49 / 56 min old). | not measured |
-| **Twelve Data Basic `/quote`** (1-minute) | **Previous day's last bar** (15:59 New York), 23 samples; `prepost=true` silently ignored. | AAPL 6.1 s / 6.1 s, SPY 6.4 s / 66 s (24 samples each), from `last_quote_at`. | **Regular close**: last bar 15:59 New York for all 8 samples (50 / 57 min old). | not offered on Basic [documented] |
+| **Twelve Data Basic `/quote`** (1-minute) | **Previous day's last bar** (15:59 New York), 23 samples; `prepost=true` silently ignored. | **At least 66 s old**: AAPL 66.1 s / 17.5 h, SPY 66.4 s / 17.5 h (24 samples each), from the end of the bar served. At second 06 of every minute it served the bar that had ended 66 s earlier; the worst values are the 14:31:06 samples, which still carried the previous day's 15:59 bar a minute after the open. Only second 06 was sampled, so how the age varies within the minute is not measured. | **Regular close**: last bar 15:59 New York for all 8 samples (49 / 56 min old). | not offered on Basic [documented] |
 | **Tiingo free `/iex`** (IEX trades only) | NVDA 61 s / 2.5 min, AAPL 5.1 / 44 min, SPY 31 / 41 min, CKX nothing since the previous close (8 samples). | AAPL 2.0 / 3.2 s, NVDA 1.5 / 2.8 s, SPY 1.8 / 3.0 s; CKX no IEX trade (8 samples). | No IEX trade after 16:09 New York for any of the 4 names: 38 to 48 min old (3 samples). | not offered on free [documented] |
 | **Yahoo chart** (unofficial, 1-minute bars) | AAPL 18 s and 27 s (2 samples). | AAPL 9 s (1 sample after the open). | AAPL 87 s and 2.7 min (2 samples): the only source whose price moved. | not measured |
 | **Pyth Hermes** | HTTP 401 | HTTP 401 | HTTP 401 | not measurable without a paid key |
@@ -103,8 +111,13 @@ unless marked.
 **Price agreement** against the latest stream trade at the same moment (regular session,
 pre-open tick excluded): Finnhub `/quote` median +3.5 bp (AAPL, 35 pairs), −4.8 bp (NVDA,
 35), +3.5 bp (SPY, 4), +2.5 bp (TEVA, 12), worst 83 bp in the volatile first minutes;
-Tiingo −1.7 bp (AAPL, 5) and −1.3 bp (NVDA, 5), worst 3.7 bp; Twelve Data +2.6 bp (AAPL,
-17), worst 108 bp in the opening minute. In pre-market, Finnhub `/quote` and Twelve Data
+Tiingo −1.7 bp (AAPL, 5) and −1.3 bp (NVDA, 5), worst 3.7 bp, plus one SPY pair at
++10.9 bp (the stream carried a single SPY trade, so SPY pairs are few); Twelve Data +2.6 bp
+(AAPL, 17). Twelve Data's worst, 108 bp at 14:31:06, is not a price disagreement: it is the
+previous day's 15:59 close, which it was still serving a minute after the open. Compared with
+the stream at the end of the bar it reports, instead of at receipt, Twelve Data differs by a
+median +0.4 bp (AAPL, 18 pairs, worst 7.8 bp), which confirms that its price is the close
+of a bar about a minute old. In pre-market, Finnhub `/quote` and Twelve Data
 differed from the stream by +27 bp (AAPL) to +322 bp (NVDA): the size of the overnight move
 they were missing. The sources agree on prices; they differ in how fresh and how complete
 they are.
