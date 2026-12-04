@@ -29,7 +29,7 @@ Full definition: [docs/product/vision-and-scope.md](docs/product/vision-and-scop
 | Path | Holds | Owner |
 |---|---|---|
 | `backend/` | FastAPI app: market data (fixture mode now, providers in M2), API, live WebSocket; auth and storage later. [README](backend/README.md) | market-data engineer (`market_data/`), lead (rest) |
-| `frontend/` | Svelte 5 + TypeScript single-page app, treemap (planned) | frontend engineer |
+| `frontend/` | SvelteKit 3 + Svelte 5 + TypeScript single-page app: the live treemap homepage, guest board, add-stock search. [README](frontend/README.md) | frontend engineer |
 | `deploy/` | Dockerfile, compose file, Cloudflare Tunnel notes (planned) | lead |
 | `docs/` | Index, ADRs, domain notes, research, process | repo and docs steward keeps the index |
 | `.claude/agents/` | Agent definitions for the squad | lead |
@@ -45,6 +45,17 @@ Backend, from `backend/` (details in [backend/README.md](backend/README.md)):
 | Run (fixture data) | `PARSELL_DATA_MODE=fixtures uv run uvicorn parsell.app:create_app --factory --reload` |
 | Lint, format, types, tests | `uv run ruff check .`, `uv run ruff format --check .`, `uv run pyright`, `uv run pytest` |
 | Export API schema for the frontend | `uv run parsell export-openapi <path>` |
+
+Frontend, from `frontend/` (details in [frontend/README.md](frontend/README.md)); run the
+backend in fixture mode alongside it:
+
+| Task | Command |
+|---|---|
+| Install | `npm ci` |
+| Run (proxies `/api` to the backend on port 8000) | `npm run dev` |
+| Types, lint and formatting, tests, build | `npm run check`, `npm run lint`, `npm test`, `npm run build` |
+| First-load JavaScript budget (after a build) | `npm run measure:bundle` |
+| Regenerate API types after a backend contract change | `npm run export:api-schema`, then `npm run generate:api` |
 
 The API contract (HTTP endpoints, live WebSocket protocol, fixture scenarios) is in
 [docs/api/contract.md](docs/api/contract.md).
