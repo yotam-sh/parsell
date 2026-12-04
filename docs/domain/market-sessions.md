@@ -1,6 +1,6 @@
 # Market sessions and data freshness
 
-Last updated: 2026-12-03. Owner of this document: market-data engineer.
+Last updated: 2026-12-04. Owner of this document: market-data engineer.
 
 This note defines how Parsell models *when* a price was set and *how fresh* it is. Every
 quote shown in the UI carries both ([ADR 0003](../decisions/0003-market-data-provider-adapters.md)).
@@ -9,8 +9,16 @@ quote shown in the UI carries both ([ADR 0003](../decisions/0003-market-data-pro
 
 `TradingSession` has five values: `PRE_MARKET`, `REGULAR`, `POST_MARKET`, `OVERNIGHT`, `CLOSED`.
 
-Each instrument's session is determined by its **own** exchange's calendar, so one board can
-show tiles in different sessions at the same moment.
+**A quote's session is the session the instrument's market is in now**, when the quote is
+served, not the session its latest price came from (decided 2026-12-04). The session drives
+the tile's dimming and icon, which tell the viewer what is happening in that market right
+now; a price left over from an earlier session is still shown, and the staleness rule
+(`priced_at`, below) makes its age visible. At 03:00 New York a tile shows the moon icon and
+a stale marker, never the sunset icon of its last trade.
+
+The **market** is the US equity market as a whole for US-listed instruments (they trade on
+many venues, so one consolidated schedule applies), and TASE for Tel Aviv instruments. One
+board can show tiles in different sessions at the same moment.
 
 ### United States (NYSE `XNYS`, Nasdaq `XNAS`, NYSE Arca `ARCX`, and others), New York time
 
@@ -53,9 +61,13 @@ show tiles in different sessions at the same moment.
   session on Sunday 17 January; it resumes Monday 18 January, 21:00.
 
 The calendar is therefore **data-driven**: sessions and holidays are configuration plus a
-maintained calendar library, never constants scattered through code. Overnight hours differ
-by venue (20:00 for ATSs, 21:00 for exchanges), so the calendar models the overnight session
-per source venue, not as one fixed window.
+maintained calendar library, never constants scattered through code.
+
+**One US schedule for every venue** (decided 2026-12-04): overnight runs 20:00 to 04:00, the
+ATSs' hours. The exchanges' 20:00 to 21:00 pause does not end the session, because the ATSs
+trade through it; labelling that hour `CLOSED` would flip every US tile's presentation twice
+a night. Which venues a data source covers (ATSs, exchanges, or both) is a coverage property
+of its adapter, visible through `priced_at` staleness, not a different session.
 
 ### Tel Aviv Stock Exchange (`XTAE`), Israel time
 
@@ -73,9 +85,13 @@ Group A is the Tamar universe of shares plus share-market ETFs; group B is other
 convertibles. Phase starts are randomized within the stated ranges and can move with
 volatility extensions; the calendar takes them from the source, not from this table. TASE's
 "Trading and Vacation Schedules" API product is free (internal use) once registered with
-TASE Data Hub ([research](../research/2026-12-free-source-evaluation.md)). Parsell treats the whole span from
-the opening auction to the end of the closing auction as `REGULAR`. TASE has no retail
-pre-market or post-market session for Parsell's purposes. Jewish holidays close the exchange.
+TASE Data Hub ([research](../research/2026-12-free-source-evaluation.md)). Parsell treats the
+whole span from the group A opening auction (09:59) to the end of the closing auction (17:25,
+Friday 13:45) as `REGULAR` for every TASE instrument (decided 2026-12-04): group B shares
+opening at 10:15 simply have no trade yet, which staleness shows, and the 17:25 to 17:30
+end-of-trading phase is `CLOSED` because the closing price is already set. TASE has no
+retail pre-market or post-market session for Parsell's purposes. Jewish holidays close the
+exchange.
 
 ## Freshness
 
@@ -97,16 +113,25 @@ designed delay) is shown as stale. Users must be able to tell "delayed by design
 
 Tile color is the percentage change from a baseline close to the latest price.
 
-**Definition (accepted 2026-12-03):** while a session is trading, the baseline is the **most
-recent completed regular-session close** before the latest price. While the instrument's
-market is closed, the tile shows the **last regular session's move**.
+**Definition (accepted 2026-12-03, refined by the owner 2026-12-04):**
+
+- **Regular session:** the baseline is the previous regular close; the color is the day's move.
+- **Extended sessions** (pre-market, post-market, overnight):
+  - once the instrument has **traded since the most recent regular close**, the baseline is
+    that close and the color is the move since it;
+  - until then, the tile shows the **most recent regular session's move**, exactly as when
+    the market is closed. A stock that has not traded after hours is not "flat": showing
+    0.00% would turn most of the board neutral every evening, especially on free data,
+    which carries few extended-hours trades ([ADR 0012](../decisions/0012-free-tier-source-matrix.md)).
+- **Closed:** the tile shows the last regular session's move.
 
 | When | Latest price from | Baseline | What the color shows | Presentation ([ADR 0008](../decisions/0008-treemap-sizing-and-color.md)) |
 |---|---|---|---|---|
 | Regular session, day D | Regular | Close of D-1 | The day's move, as on finviz | Full strength |
-| Post-market, day D | Post-market | Close of D | The after-hours reaction only (earnings releases stand out) | Dimmed, sunset icon |
-| Overnight, evening of D | Overnight | Close of D | Continues the after-hours move | Dimmed, moon icon |
-| Pre-market, day D+1 | Pre-market | Close of D | The move since yesterday's close | Dimmed, sunrise icon |
+| Post-market, day D, after a post-market trade | Post-market | Close of D | The after-hours reaction only (earnings releases stand out) | Dimmed, sunset icon |
+| Overnight, evening of D, after an extended-hours trade | Overnight or post-market | Close of D | Continues the after-hours move | Dimmed, moon icon |
+| Pre-market, day D+1, after an extended-hours trade | Pre-market or earlier | Close of D | The move since yesterday's close | Dimmed, sunrise icon |
+| Any extended session, no trade since the close of D | The close of D | Close of D-1 | Day D's regular-session move | Dimmed, that session's icon |
 | Closed (weekend, holiday) | Last regular close | The close before it | The last regular session's move | Dimmed, no icon |
 
 Why this definition: extended-hours sessions are where earnings and news reactions happen,
