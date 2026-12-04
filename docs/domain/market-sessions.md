@@ -110,6 +110,11 @@ an active session, a price older than the expected refresh interval (plus the so
 designed delay) is shown as stale. Users must be able to tell "delayed by design",
 "stale right now" and "market closed" apart at a glance.
 
+The frontend's allowances past the designed delay are **5 minutes in the regular session**
+and **30 minutes in extended hours**, where minutes without a trade are normal
+(`frontend/src/lib/quotes/classifyPriceStatus.ts`, [ADR 0008 amendment](../decisions/0008-treemap-sizing-and-color.md)).
+A closed market's price is never called stale, and an end-of-day source is labelled as such.
+
 ## Change % and its baseline
 
 Tile color is the percentage change from a baseline close to the latest price.

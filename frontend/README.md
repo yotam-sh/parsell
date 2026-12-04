@@ -1,0 +1,158 @@
+# Parsell frontend
+
+The single-page app: the live treemap that is Parsell's homepage. SvelteKit 3 (static adapter,
+SPA mode), Svelte 5 runes, TypeScript strict, Vite. Decisions behind it:
+[ADR 0005](../docs/decisions/0005-frontend-svelte-dom-treemap.md) (stack, rendering, budgets),
+[ADR 0007](../docs/decisions/0007-routes-guest-board-and-visibility.md) (routes, guest board),
+[ADR 0008](../docs/decisions/0008-treemap-sizing-and-color.md) (views, sizing, color, labels),
+[ADR 0010](../docs/decisions/0010-visual-quality-process.md) (visual quality, banned patterns).
+The browser talks only to Parsell's own API: [docs/api/contract.md](../docs/api/contract.md).
+
+## Layout
+
+| Path | Holds |
+|---|---|
+| `src/routes/+page.svelte` | The homepage: the guest board (`/`). Member routes arrive with M5 |
+| `src/routes/dev/performance-harness/` | 200-tile measurement page; not found unless running the dev server or a harness build |
+| `src/lib/api/` | `openapi.json` (exported by the backend), `schema.d.ts` (generated), named type aliases, HTTP client |
+| `src/lib/live/` | The one WebSocket per page (`LiveQuoteConnection`), the message reducer, per-instrument reactive quote cells, the shared price clock |
+| `src/lib/board/` | Guest board rules (20-stock cap, saved form), the reactive `GuestBoardStore`, the screen's injectable dependencies |
+| `src/lib/treemap/` | Squarified sector layout (`layoutTreemapTiles`, `d3-hierarchy` only), the Equal grid, label fitting |
+| `src/lib/color/` | OKLCH maths and contrast, the diverging change scale with session dimming |
+| `src/lib/quotes/` | Staleness classification, wording and number formatting, the market-status line |
+| `src/lib/components/` | Svelte components; `InstrumentTile.svelte` is shared by both views |
+| `src/lib/motion/` | Layout enter and exit transitions, reduced-motion handling |
+| `scripts/` | `report-first-load-javascript.js`, the bundle budget check |
+
+Imports use SvelteKit 3's subpath imports with the real file name, for example
+`#lib/quotes/describeQuote.ts` or `#lib/live/priceClock.svelte.ts`: TypeScript does not add
+extensions to wildcard subpath imports, so the extension is part of the path.
+
+## Setup
+
+Node 24 and npm. From this directory:
+
+```sh
+npm ci
+```
+
+## Run with the backend
+
+Two terminals. The backend in fixture mode (sample data, no keys), from `../backend`:
+
+```sh
+uv sync
+PARSELL_DATA_MODE=fixtures uv run uvicorn parsell.app:create_app --factory --port 8000
+```
+
+Add `PARSELL_FIXTURE_SCENARIO=us_post_market` (or `israel_morning`, `us_pre_market`,
+`us_regular`, `weekend`) to see each session state, and `PARSELL_FIXTURE_TICK_INTERVAL_SECONDS=0`
+to freeze prices. Then the frontend, from here:
+
+```sh
+npm run dev
+```
+
+Open <http://localhost:5173>. Vite forwards `/api`, including the `/api/live` WebSocket, to
+`http://127.0.0.1:8000` (override with `PARSELL_BACKEND_ORIGIN`). `npm run build` writes the
+static app to `build/` with `index.html` as the fallback for every route; `npm run preview`
+serves that build with the same proxy.
+
+## Checks
+
+```sh
+npm run check           # svelte-check: TypeScript and Svelte diagnostics
+npm run lint            # prettier --check, then eslint
+npm test                # vitest: unit and component tests (jsdom, no browser download)
+npm run build           # production build into build/
+npm run measure:bundle  # first-load JavaScript, gzipped, against the 100 KB budget
+```
+
+CI runs all five on every pull request (`.github/workflows/frontend.yml`).
+
+## API types
+
+`src/lib/api/openapi.json` is exported from the backend and committed, so the frontend builds
+without Python. After a backend contract change:
+
+```sh
+npm run export:api-schema   # runs `uv run parsell export-openapi` in ../backend
+npm run generate:api        # openapi-typescript: openapi.json -> schema.d.ts
+```
+
+Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` instead.
+
+## How the screen stays honest
+
+- **Color** comes from the server's `change_percent`, never re-derived. Diverging scale centred
+  on 0 (an achromatic dark neutral), full strength at ±3%, interpolated in OKLCH, with a
+  color-blind-safe blue and orange palette in the footer. Off-hours sessions dim the fill only.
+  Unit tests sweep every fill from -6% to +6%, both palettes, every session, for 4.5:1 text contrast.
+- **Session**: regular at full strength; pre-market, after hours and overnight dimmed with a
+  sunrise, sunset or moon icon (accessible names "Pre-market price" and so on); closed dimmed
+  with no icon. A footer line names each exchange's session.
+- **Freshness and staleness** (`src/lib/quotes/classifyPriceStatus.ts`): a closed market is
+  "market closed" and never stale; an end-of-day source is "End of day"; otherwise a price is
+  stale when older than its designed delay plus **5 minutes in the regular session** or
+  **30 minutes in extended hours** (thin trading). Badges: "Delayed 15m" (delayed by design),
+  "End of day", and a dashed "Stale". The tile's price is never shown without its badge.
+- **Sample data**: when `/api/health` reports `data_mode: "fixtures"`, a persistent banner says
+  "Sample data, not real prices."
+- **Connection**: while the socket reconnects, a notice says live prices are paused.
+
+## Keyboard and screen readers
+
+Every tile is a button named with its ticker, name, change and baseline, price, session and
+price status. Hover or focus shows the details tooltip (`aria-describedby`). Enter, Space or the
+context-menu key opens the tile menu (details and "Remove"); Escape closes it and returns focus.
+Delete or Backspace removes the focused tile, with Undo. "Add a stock" opens a modal dialog with
+an ARIA combobox: arrows move through results, Enter adds, Escape closes; focus then moves to
+the new tile.
+
+## Motion
+
+Tiles glide to new places after an add, a remove or an undo (CSS transitions on position and
+size, only for that change, never on resize or ticks). A new tile grows in after the others start
+moving; a removed one fades where it stood. A price move shows a brief ring in the gain or loss
+hue and the change slides in from the direction of the move. Numbers are not tweened, because
+in-between values would show prices that never traded. With `prefers-reduced-motion`, nothing
+moves; only the ring remains, a color fade that marks which price changed.
+
+## Performance budgets (ADR 0005)
+
+### Method
+
+| Budget | How it is measured |
+|---|---|
+| JavaScript on first load | `npm run build && npm run measure:bundle`: every module the SPA fallback page preloads plus the static imports of the `/` page, gzip level 9 (Starlette's `GZipMiddleware` default) |
+| Treemap visible | User Timing mark `parsell:treemap-visible`, set after the first frame that shows every tile with a price. Read it with `performance.getEntriesByName('parsell:treemap-visible')` after a cold load of a production build |
+| One price tick | User Timing measure `parsell:apply-live-message` wraps applying each live message and flushing the DOM. The harness's `measureTicks(iterations, quotesPerMessage)` adds forced style and layout on a 200-tile board |
+| Re-layout at 200 tiles | The harness's `measureRelayout(rounds)` removes and re-adds a tile per round and records frame intervals, long animation frames and the commit cost |
+
+The harness is at `/dev/performance-harness?tiles=200&view=by_sector` (or `view=equal`). In
+the dev server it always exists; for production numbers build with
+`VITE_PARSELL_PERFORMANCE_HARNESS=true npm run build`, run `npm run preview`, and call
+`window.parsellPerformanceHarness.measureTicks(200, 1)` or `.measureRelayout(5)` from the console
+or a browser driver. A normal build answers "not found" there.
+
+### Latest numbers (2026-12-04, M3)
+
+Headless Microsoft Edge 158 on the development laptop, driven by Playwright, production build
+served by `vite preview` (uncompressed) with the fixture backend. "4x CPU" is Chrome DevTools CPU
+throttling, a stand-in for a slower laptop. All values measured, none estimated.
+
+| Budget | Target | Result |
+|---|---|---|
+| First-load JavaScript | under 100 KB gzip | **61.7 KB** (12 files) |
+| Treemap visible, no throttling | under 1 s | median **122 ms** (5 cold loads) |
+| Treemap visible, 20 Mbps / 40 ms | under 1 s | median **378 ms** |
+| Treemap visible, 20 Mbps / 40 ms and 4x CPU | under 1 s | median **738 ms** |
+| One-quote tick, 200 tiles | under 4 ms | median **1.4 ms**, p95 2.7 ms (4x CPU: median 5.8 ms) |
+| Live message in the real app (6 quotes, 20 tiles) | | median **0.9 ms** (in-app measure) |
+| 60-quote tick, 200 tiles | (not a budget) | median 8.9 ms |
+| Re-layout glide, 200 tiles | 60 fps, no dropped frames | steady **8 ms** frames during the glide; the add or remove itself costs median 9.8 ms, max 22 ms, so about one frame per change runs past 20 ms. **Not met strictly.** Equal view: commit median 4.9 ms |
+
+Re-layout at 200 tiles drops about one frame at the start of a change: the commit (new layout,
+200 tiles' sizes and label fits, style and layout) runs in one frame. Candidates for the visual
+pass: transform-only movement with deferred label refits, or skipping the glide above some
+tile count.

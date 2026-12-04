@@ -1,6 +1,6 @@
 # 0007. Routes, the guest board, and per-map visibility
 
-- Status: Accepted
+- Status: Accepted (amended 2026-12-04)
 - Date: 2026-12-03
 - Deciders: owner, lead
 
@@ -54,3 +54,18 @@ Live prices, the same as members (owner's decision; accepted risk recorded in
 - The server shares one quote stream per symbol among all viewers, so guest traffic costs
   provider requests only for symbols nobody else is already watching.
 - Guest boards live in one browser only; the UI says so near the Save button.
+
+## Amendment (2026-12-04): the guest board as built (milestone M3)
+
+The decision stands; the first build fills in how the guest board is kept:
+
+- Until a guest adds or removes a stock, their board **follows the server's example board**,
+  so changes to the example still reach them; only their chosen view is saved. After their
+  first add or remove, their own list (instrument identifiers in board order) and view are
+  saved in `localStorage` under `parsell.guestBoard.v1`. A "Reset to the example board" action
+  returns to following the example.
+- Saved identifiers the server no longer knows, and instruments the live stream reports as
+  unknown, are removed with a notice rather than shown as empty tiles.
+- At the 20-stock cap the add-stock dialog explains the limit instead of searching.
+- The page says "Changes are saved in this browser only." The Save button and sign-up arrive
+  with accounts in milestone M5; no placeholder button is shown before then.
