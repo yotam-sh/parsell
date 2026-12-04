@@ -1,7 +1,8 @@
 <!--
 @component
-The By sector view (ADR 0008): a squarified treemap grouped by sector, tile area by market cap
-(median stand-in when unknown), sector headers with the market-cap-weighted change. Tiles are
+The By sector view (ADR 0008): a squarified treemap grouped by sector, tile area by the square
+root of market cap (median stand-in when unknown), sector headers with the area-weighted
+average of the moves shown. Tiles are
 absolutely positioned DOM elements; after an add or remove they glide to their new places.
 -->
 <script lang="ts">
@@ -12,8 +13,9 @@ absolutely positioned DOM elements; after an add or remove they glide to their n
 	import { tileEnterTransition, tileExitTransition } from '#lib/motion/boardMotion.ts';
 	import { formatChangePercent } from '#lib/quotes/describeQuote.ts';
 	import {
-		computeWeightedGroupChangePercent,
 		layoutTreemapTiles,
+		summarizeGroupChange,
+		type GroupChangeSummary,
 		type PositionedGroup
 	} from '#lib/treemap/layoutTreemapTiles.ts';
 	import InstrumentTile from './InstrumentTile.svelte';
@@ -61,14 +63,25 @@ absolutely positioned DOM elements; after an add or remove they glide to their n
 		})
 	);
 
-	function weightedGroupChangeText(group: PositionedGroup): string {
-		const changePercent = computeWeightedGroupChangePercent(
-			group.members.map((member) => ({
-				areaWeight: member.areaWeight,
-				changePercent: quoteStore.quoteCellFor(member.instrumentId).quote?.change_percent
-			}))
+	function summarizeGroup(group: PositionedGroup): GroupChangeSummary {
+		return summarizeGroupChange(
+			group.members.map((member) => {
+				const quote = quoteStore.quoteCellFor(member.instrumentId).quote;
+				return {
+					areaWeight: member.areaWeight,
+					changePercent: quote?.change_percent,
+					marketIsOpen: quote === undefined ? undefined : quote.session !== 'closed'
+				};
+			})
 		);
-		return changePercent === null ? '' : formatChangePercent(changePercent);
+	}
+
+	/** Explains the header number; says so when it blends open and closed markets. */
+	function groupChangeExplanation(summary: GroupChangeSummary): string {
+		const explanation = 'Average move of the tiles in this sector, weighted by tile size.';
+		return summary.mixesOpenAndClosedMarkets
+			? `${explanation} It mixes open and closed markets: closed ones count with their last session's move.`
+			: explanation;
 	}
 </script>
 
@@ -80,14 +93,22 @@ absolutely positioned DOM elements; after an add or remove they glide to their n
 >
 	{#each layout.groups as group (group.groupName)}
 		{#if group.headerVisible}
+			{@const summary = summarizeGroup(group)}
 			<div
 				class="sector-header"
+				title={groupChangeExplanation(summary)}
 				style:transform="translate({group.x}px, {group.y}px)"
 				style:width="{group.width}px"
 				style:height="{GROUP_HEADER_HEIGHT_PX}px"
 			>
 				<span class="sector-name">{group.groupName}</span>
-				<span class="sector-change">{weightedGroupChangeText(group)}</span>
+				<span class="sector-change">
+					{summary.changePercent === null
+						? ''
+						: formatChangePercent(summary.changePercent)}{summary.mixesOpenAndClosedMarkets
+						? '*'
+						: ''}
+				</span>
 			</div>
 		{/if}
 	{/each}
