@@ -1,7 +1,8 @@
 <!--
 @component
 The key to the board: the color scale, what dimming and the session icons mean, the status
-badges, and which markets are open right now. Colors are sampled from the same scale as tiles.
+cues (corner mark, dashed edge), the sector "*", and which markets are open right now. Colors
+are sampled from the same scale as tiles.
 -->
 <script lang="ts">
 	import {
@@ -42,8 +43,18 @@ badges, and which markets are open right now. Colors are sampled from the same s
 	<span class="legend-item"><SessionIcon session="pre_market" /> Pre-market</span>
 	<span class="legend-item"><SessionIcon session="post_market" /> After hours</span>
 	<span class="legend-item"><SessionIcon session="overnight" /> Overnight</span>
-	<span class="legend-item"><span class="badge">Delayed</span> by its source</span>
-	<span class="legend-item"><span class="badge badge-stale">Stale</span> no recent price</span>
+	<span class="legend-item">
+		<span class="cue-swatch corner-mark-swatch" aria-hidden="true"></span>
+		Delayed by its source, or End of day: only the last official close
+	</span>
+	<span class="legend-item">
+		<span class="cue-swatch dashed-edge-swatch" aria-hidden="true"></span>
+		Stale: no new price for longer than expected
+	</span>
+	<span class="legend-item">
+		<span class="asterisk" aria-hidden="true">*</span>
+		Sector mixes open and closed markets; closed ones count their last session
+	</span>
 	{#if marketSessions.length > 0}
 		<p class="market-sessions">
 			{#each marketSessions as item, index (item.session)}
@@ -87,16 +98,35 @@ badges, and which markets are open right now. Colors are sampled from the same s
 		border: 1px solid var(--panel-border-color);
 	}
 
-	.badge {
-		padding: 0 0.35em;
-		border: 1px solid transparent;
-		border-radius: 0.6em;
-		background: rgb(0 0 0 / 0.45);
+	/* Miniature tiles drawn like the real cues (InstrumentTile.svelte). */
+	.cue-swatch {
+		position: relative;
+		flex: none;
+		width: 0.9rem;
+		height: 0.9rem;
+		border-radius: 2px;
+		background: var(--control-selected-background-color);
 		color: var(--text-color);
 	}
 
-	.badge-stale {
-		border: 1px dashed var(--text-color);
+	.corner-mark-swatch::after {
+		content: '';
+		position: absolute;
+		top: 0;
+		right: 0;
+		width: 6px;
+		height: 6px;
+		background: currentColor;
+		clip-path: polygon(0 0, 100% 0, 100% 100%);
+	}
+
+	.dashed-edge-swatch {
+		border: 2px dashed currentColor;
+	}
+
+	.asterisk {
+		color: var(--text-color);
+		font-weight: 600;
 	}
 
 	.numeric {

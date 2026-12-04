@@ -99,7 +99,7 @@ describe('session dimming', () => {
 });
 
 describe('text contrast', () => {
-	it('reaches 4.5:1 on every fill, both palettes, every session, from -6% to +6%', () => {
+	it('reaches 4.5:1 for every text line on every fill, both palettes, every session, -6% to +6%', () => {
 		for (const paletteName of PALETTE_NAMES) {
 			for (const session of SESSIONS) {
 				for (let hundredths = -600; hundredths <= 600; hundredths += 5) {
@@ -112,6 +112,25 @@ describe('text contrast', () => {
 			}
 		}
 		expect(AWAITING_PRICE_TILE_COLORS.textContrastRatio).toBeGreaterThanOrEqual(
+			MINIMUM_TEXT_CONTRAST_RATIO
+		);
+	});
+
+	// Secondary text: the name and price lines and the status cue share the primary text color
+	// at full opacity (covered above); the status badge has its own backing and text color.
+	it('reaches 4.5:1 on the status badge over every fill, both palettes, every session', () => {
+		for (const paletteName of PALETTE_NAMES) {
+			for (const session of SESSIONS) {
+				for (let hundredths = -600; hundredths <= 600; hundredths += 5) {
+					const colors = resolveTileColors(hundredths / 100, session, paletteName);
+					expect(
+						colors.statusBadgeTextContrastRatio,
+						`badge ${paletteName} ${session} ${hundredths / 100}%`
+					).toBeGreaterThanOrEqual(MINIMUM_TEXT_CONTRAST_RATIO);
+				}
+			}
+		}
+		expect(AWAITING_PRICE_TILE_COLORS.statusBadgeTextContrastRatio).toBeGreaterThanOrEqual(
 			MINIMUM_TEXT_CONTRAST_RATIO
 		);
 	});

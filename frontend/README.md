@@ -87,15 +87,22 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
 - **Color** comes from the server's `change_percent`, never re-derived. Diverging scale centred
   on 0 (an achromatic dark neutral), full strength at ±3%, interpolated in OKLCH, with a
   color-blind-safe blue and orange palette in the footer. Off-hours sessions dim the fill only.
-  Unit tests sweep every fill from -6% to +6%, both palettes, every session, for 4.5:1 text contrast.
+  Every text line uses the tile's text color at full opacity; the status badge has its own
+  darker backing. Unit tests sweep every fill from -6% to +6%, both palettes, every session, for
+  4.5:1 contrast of both.
 - **Session**: regular at full strength; pre-market, after hours and overnight dimmed with a
   sunrise, sunset or moon icon (accessible names "Pre-market price" and so on); closed dimmed
   with no icon. A footer line names each exchange's session.
 - **Freshness and staleness** (`src/lib/quotes/classifyPriceStatus.ts`): a closed market is
   "market closed" and never stale; an end-of-day source is "End of day"; otherwise a price is
   stale when older than its designed delay plus **5 minutes in the regular session** or
-  **30 minutes in extended hours** (thin trading). Badges: "Delayed 15m" (delayed by design),
-  "End of day", and a dashed "Stale". The tile's price is never shown without its badge.
+  **30 minutes in extended hours** (thin trading).
+- **Status cue on every tile, whatever its size:** a dashed inner edge when stale, a folded
+  corner mark when delayed or end-of-day by design, in the tile's text color. It is drawn on the
+  edge, so it needs no text space; a tile too small for it shows no change either. Badges spell
+  the status out where they fit ("Delayed 15m", "End of day", a dashed "Stale"), a price is
+  never shown without its badge, and every tile's accessible name states its status. The legend
+  explains the cues, "End of day" and the sector "*".
 - **Sample data**: when `/api/health` reports `data_mode: "fixtures"`, a persistent banner says
   "Sample data, not real prices."
 - **Connection**: while the socket reconnects, a notice says live prices are paused.
