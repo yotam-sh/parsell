@@ -138,7 +138,7 @@ Tile color is the percentage change from a baseline close to the latest price.
 Why this definition: extended-hours sessions are where earnings and news reactions happen,
 and they are invisible if the after-hours move is blended into the day's move. Dimming every
 non-regular state makes it obvious that main hours are off, and the icon says which session
-the price comes from. When nothing trades, the most meaningful summary is how the last
+the market is in now (the staleness marker shows when the price itself is older). When nothing trades, the most meaningful summary is how the last
 regular session ended. The day's regular-session change is always available in the tooltip.
 
 TASE has no extended sessions, so its tiles are either full strength (regular session) or

@@ -32,8 +32,8 @@ production adapters parse vendor JSON into typed models instead, so this is not 
   `Authorization: Token`), never in URLs. Finnhub's WebSocket needs the token in its URL, so
   that script never prints or stores the URL.
 - Requests that carry a key never follow redirects: httpx drops `Authorization` on a
-  cross-origin redirect but would forward `X-Finnhub-Token`. Only keyless requests (Bank of
-  Israel, Yahoo) follow redirects.
+  cross-origin redirect but would forward `X-Finnhub-Token`. Keyless requests may follow
+  redirects: the Bank of Israel request does; the opt-in Yahoo requests do not.
 - Everything printed or written passes through `redact_secrets`, including the message of any
   unexpected exception a script reports.
 - Raw output goes to `results/`, which is gitignored: it holds vendor prices, and the
