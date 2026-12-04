@@ -281,6 +281,9 @@ page behind it inert; the parent returns focus to where it was when the palette 
 								On your board
 							{:else}
 								{match.exchange_name}
+								{#if index === activeIndex}
+									<kbd class="enter-hint" aria-hidden="true">Enter</kbd>
+								{/if}
 							{/if}
 						</span>
 					</li>
@@ -320,8 +323,8 @@ page behind it inert; the parent returns focus to where it was when the palette 
 	}
 
 	.add-instrument-dialog::backdrop {
-		background: rgb(5 6 8 / 0.62);
-		backdrop-filter: blur(3px);
+		background: rgb(4 5 7 / 0.55);
+		backdrop-filter: blur(2px);
 	}
 
 	.add-instrument-dialog[open]::backdrop {
@@ -455,8 +458,12 @@ page behind it inert; the parent returns focus to where it was when the palette 
 	}
 
 	.search-result.active {
-		background: var(--control-hover-background-color);
+		background: rgb(255 255 255 / 0.07);
 		box-shadow: inset 2px 0 0 var(--focus-ring-color);
+	}
+
+	.enter-hint {
+		margin-left: 0.35rem;
 	}
 
 	.search-result[aria-disabled='true'] {

@@ -24,17 +24,17 @@
 
 :root {
 	color-scheme: dark;
-	/* Surfaces, darkest to most raised: oklch(0.15 / 0.19 / 0.23 0.008 260). */
-	--page-background-color: #0a0b0e;
-	--card-background-color: #121417;
-	--raised-background-color: #1a1d21;
+	/* Surfaces, darkest to most raised: oklch(0.135 / 0.205 / 0.245, about 0.008 260). */
+	--page-background-color: #07080b;
+	--card-background-color: #15171b;
+	--raised-background-color: #1e2125;
 	--panel-background-color: var(--raised-background-color);
-	--hairline-color: #24272b;
-	--panel-border-color: #2d3035;
-	--control-background-color: #1a1d21;
-	--control-border-color: #2d3035;
-	--control-hover-background-color: #24272b;
-	--control-selected-background-color: #2d3035;
+	--hairline-color: #272a2f;
+	--panel-border-color: #303338;
+	--control-background-color: #1e2125;
+	--control-border-color: #303338;
+	--control-hover-background-color: #272a2f;
+	--control-selected-background-color: #303338;
 	--text-color: #eceff2;
 	--text-muted-color: #a0a5ac;
 	--text-subtle-color: #979ca3;
@@ -43,7 +43,7 @@
 	--accent-background-color: #eceff2;
 	--accent-hover-background-color: #ffffff;
 	--accent-border-color: #eceff2;
-	--accent-text-color: #0a0b0e;
+	--accent-text-color: #07080b;
 	--sample-notice-background-color: #1f1707;
 	--sample-notice-border-color: #4a3a17;
 	--sample-notice-text-color: #e2bf76;
@@ -54,7 +54,9 @@
 	--radius-small: 6px;
 	--radius-medium: 10px;
 	--radius-large: 16px;
-	--shadow-card: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -12px rgb(0 0 0 / 0.6);
+	--shadow-card:
+		inset 0 1px 0 rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.5),
+		0 18px 40px -16px rgb(0 0 0 / 0.8);
 	--shadow-raised:
 		0 0 0 1px rgb(0 0 0 / 0.35), 0 16px 40px -8px rgb(0 0 0 / 0.65), 0 4px 12px rgb(0 0 0 / 0.3);
 	/* Quick and eased (owner, 2026-12-04): 120 to 240 ms. */

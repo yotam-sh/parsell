@@ -37,12 +37,15 @@ const STATUS_BADGE_LINE_HEIGHT_EM = 1.5;
 export const MINIMUM_STATUS_CUE_TILE_SIDE_PX = 6;
 /** The corner mark for delayed and end-of-day prices: a fraction of the shorter side, bounded. */
 export const MINIMUM_STATUS_CORNER_MARK_PX = 5;
-export const MAXIMUM_STATUS_CORNER_MARK_PX = 10;
+export const MAXIMUM_STATUS_CORNER_MARK_PX = 14;
 const STATUS_CORNER_MARK_SIDE_FRACTION = 0.25;
-/** A name is only worth showing if at least this many characters fit before the ellipsis. */
-const MINIMUM_VISIBLE_NAME_CHARACTERS = 6;
-/** The session icon sits after the ticker: roughly one em wide plus a gap. */
-const SESSION_ICON_WIDTH_EM = 1.25;
+/**
+ * A name is only worth showing whole or with at least this many characters before the
+ * ellipsis ("NVIDIA Corp..." reads as noise; "NVIDIA Corporati..." still names the company).
+ */
+const MINIMUM_VISIBLE_NAME_CHARACTERS = 12;
+/** The session icon sits after the ticker: 0.62 em wide plus a 0.3 em gap, rounded up. */
+const SESSION_ICON_WIDTH_EM = 1;
 
 export interface TileLabelInputs {
 	width: number;
@@ -58,6 +61,8 @@ export interface TileLabelInputs {
 	hasSessionIcon: boolean;
 	/** Whether the tile's price status needs a cue (delayed, end of day, stale). */
 	hasStatusCue: boolean;
+	/** Characters in the company name; a short name only needs room for itself. */
+	nameLength?: number;
 }
 
 export interface TileLabelFit {
@@ -168,8 +173,12 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	fit.showPrice = true;
 	usedHeight += detailLineHeight;
 
+	const nameCharactersNeeded = Math.min(
+		inputs.nameLength ?? MINIMUM_VISIBLE_NAME_CHARACTERS,
+		MINIMUM_VISIBLE_NAME_CHARACTERS
+	);
 	fit.showName = fitsLine(
-		MINIMUM_VISIBLE_NAME_CHARACTERS * NAME_CHARACTER_WIDTH_EM * detailFontPx,
+		nameCharactersNeeded * NAME_CHARACTER_WIDTH_EM * detailFontPx,
 		detailLineHeight
 	);
 	return fit;

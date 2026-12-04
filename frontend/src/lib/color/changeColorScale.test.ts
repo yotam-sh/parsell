@@ -78,6 +78,21 @@ describe('colorForChangePercent', () => {
 	);
 });
 
+describe('small moves', () => {
+	it.each(PALETTE_NAMES)(
+		'tint visibly: a 0.5%% move has at least a quarter of full chroma (%s)',
+		(paletteName) => {
+			const full = CHANGE_COLOR_PALETTES[paletteName];
+			expect(colorForChangePercent(0.5, paletteName).chroma).toBeGreaterThanOrEqual(
+				full.gainColor.chroma / 4
+			);
+			expect(colorForChangePercent(-0.5, paletteName).chroma).toBeGreaterThanOrEqual(
+				full.lossColor.chroma / 4
+			);
+		}
+	);
+});
+
 describe('session dimming', () => {
 	it('dims every session except the regular one', () => {
 		expect(SESSIONS.filter(isOffHoursSession)).toEqual([
