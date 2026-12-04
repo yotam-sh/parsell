@@ -1,7 +1,8 @@
-# 0012. Free-tier source matrix: Finnhub for US, Yahoo only where nothing else exists, Bank of Israel for FX
+# 0012. Free-tier source matrix: Finnhub for US, Bank of Israel for FX, a compliant Tel Aviv source by M2
 
-- Status: Proposed (awaiting the owner; four items under "Owner decisions" are theirs)
-- Date: 2026-12-03
+- Status: Accepted (owner decisions of 2026-12-04 recorded below; the Tel Aviv price source
+  is chosen by M2)
+- Date: 2026-12-03 (spike), 2026-12-04 (owner decisions)
 - Deciders: owner, lead, market-data engineer
 
 ## Context
@@ -89,7 +90,7 @@ otherwise.
 
 ## Decision
 
-Option A, with the matrix below. "Freshness" is the label the adapter sets on the quote
+Option A **without Yahoo** (owner decision 1 below), with the matrix below. "Freshness" is the label the adapter sets on the quote
 (`REAL_TIME`, `DELAYED`, `END_OF_DAY`, per [market sessions](../domain/market-sessions.md));
 "measured" or "not measured" says whether this spike observed it.
 
@@ -97,17 +98,17 @@ Option A, with the matrix below. "Freshness" is the label the adapter sets on th
 |---|---|---|---|---|---|---|
 | Quotes | US | Pre-market | Finnhub WebSocket trades | Tiingo `/iex` batch | `REAL_TIME` (stream); Tiingo `REAL_TIME` with old `priced_at` | Measured: stream lag about 0 s but sparse; Tiingo 1 to 31 min old |
 | Quotes | US | Regular | Finnhub WebSocket trades (first 50 watched symbols) | Finnhub `/quote` round robin, then Tiingo `/iex`, then Twelve Data `/quote` | `REAL_TIME` | Measured: stream 0.2 s, Tiingo 2 s, `/quote` 20 s, Twelve Data 6 s |
-| Quotes | US | Post-market | Finnhub WebSocket trades; otherwise the 16:00 close, shown stale | None free and permitted (Yahoo moves, but see owner decision 4) | `REAL_TIME` | Measured, one quiet evening: stream 5 trades in 12 min; `/quote`, Twelve Data and Tiingo held the close; Yahoo 87 s old |
+| Quotes | US | Post-market | Finnhub WebSocket trades; otherwise the 16:00 close, shown stale | None free and permitted (Yahoo excluded, owner decisions 1 and 4) | `REAL_TIME` | Measured, one quiet evening: stream 5 trades in 12 min; `/quote`, Twelve Data and Tiingo held the close; Yahoo 87 s old |
 | Quotes | US | Overnight | **None free.** Last extended-hours price, shown stale | Finnhub stream if it carries exchange overnight trades from 7 December (to be measured); paid BOATS feed (owner) | n/a (stale by `priced_at`) | Pyth: HTTP 401 without paid key (measured); BOATS not on the tape in real time (documented) |
 | Quotes | US | Closed | Finnhub `/quote` (`c`, `pc`) once per session change | Twelve Data `/quote` | `END_OF_DAY` | Measured: `/quote` holds the 16:00 close |
-| Quotes | TASE | Regular | Yahoo chart endpoint (agorot divided by 100) | **none free** | `DELAYED`, 15 min | Measured: 15.0 to 15.1 min, 4 samples |
-| Quotes | TASE | Closed | Yahoo chart endpoint (closing price) | none free | `END_OF_DAY` | Measured: serves the close after 15:30 UTC |
+| Quotes | TASE | Regular | **None yet**: a compliant source is chosen by M2 (owner decision 1). Until then, live mode shows TASE tiles in a clear "no price source yet" state | TASE Data Hub (paid, inquiry pending); one low-cost paid feed under evaluation | `DELAYED` expected | Yahoo measured at 15.0 to 15.1 min (4 samples) but excluded: its terms prohibit automated access |
+| Quotes | TASE | Closed | Same as the regular session | Same | `END_OF_DAY` expected | As above |
 | Search | US | n/a | Local index of Finnhub `/stock/symbol?exchange=US`, refreshed daily | Twelve Data `/symbol_search`, then Finnhub `/search` | n/a | Measured: 31,159 rows with MIC |
 | Search | TASE | n/a | Local index of Twelve Data `/stocks?mic_code=XTAE`, refreshed daily | Twelve Data `/symbol_search`, then Finnhub `/search` (`.TA`) | n/a | Measured: 1,613 rows with MIC |
 | Market cap | US | n/a | Finnhub `/stock/profile2`, daily, listing-checked | Tiingo fundamentals (Dow 30 only) | daily | Measured |
-| Market cap | TASE | n/a | **None free**: median-size estimate (ADR 0008) | Owner decision (see below) | estimated | Measured: Finnhub 403, Twelve Data needs Pro, Yahoo needs cookie workaround |
+| Market cap | TASE | n/a | **Median-size estimate** (ADR 0008), owner decision 3 | None until a paid source | estimated | Measured: Finnhub 403, Twelve Data needs Pro, Yahoo needs cookie workaround |
 | Sector | US | n/a | Finnhub `finnhubIndustry`, mapped to Parsell's 11 sectors | Twelve Data `/profile` (worked on Basic, undocumented) | daily | Measured |
-| Sector | TASE | n/a | Yahoo search `sector`, mapped, cached 30 days | "Other" | monthly | Measured, 1 sample (`TEVA.TA` "Healthcare") |
+| Sector | TASE | n/a | **None yet**: "Other" until the compliant TASE source provides sectors | n/a | n/a | Yahoo works (1 sample) but is excluded with decision 1 |
 | ETF size (AUM) | all | n/a | **None free**: median size, ETF group (ADR 0008) | n/a | estimated | Measured: Finnhub `/etf/profile` 403, `profile2` empty for SPY |
 | USD/ILS | n/a | daily | Bank of Israel representative rate (SDMX, no key) | Twelve Data `/exchange_rate` | daily | Measured: 3.27, updated 13:20 UTC |
 
@@ -153,11 +154,12 @@ marker). Two follow-ups can change this without a new architecture:
 
 ### TASE
 
-- **Prices: Yahoo chart endpoint**, `DELAYED` with `delay_minutes = 15` (measured), agorot
-  divided by 100 in the adapter. One request per watched TASE symbol per minute at most, and
-  none while TASE is closed. This is the only free TASE price source found, and Yahoo's
-  terms prohibit automated access: **the owner must accept that risk explicitly** (it goes
-  beyond the personal-use risk ADR 0002 accepted), or choose TASE Data Hub (paid).
+- **Prices: a compliant source, chosen by M2.** Yahoo is the only free TASE price source
+  found (`DELAYED`, 15 minutes, agorot; measured), but its terms prohibit automated access,
+  and the owner chose not to build on it (decision 1). The lead drafts a pricing inquiry to
+  TASE Data Hub for the owner to send, and one low-cost paid feed with delayed TASE prices is
+  evaluated. Whatever is chosen plugs in as one adapter (ADR 0003); agorot are converted at
+  that adapter's boundary.
 - **Calendar:** TASE's own published hours and holidays, kept in configuration
   ([market sessions](../domain/market-sessions.md)). The free Data Hub "Trading and Vacation
   Schedules" product would automate this after registration.
@@ -179,10 +181,11 @@ and no rate-limit exposure while typing. Misses fall back to Twelve Data `/symbo
 - **TASE market cap: no compliant free source.** TASE tiles use the median-size estimate
   from ADR 0008, with the "size estimated" tooltip, until the owner chooses a source.
 - **One sector taxonomy:** Parsell defines its own 11 sectors (the common 11-sector naming,
-  without claiming GICS, which is licensed). Mapping tables translate Finnhub's
-  `finnhubIndustry` and Yahoo's sector names onto them; unmapped values go to "Other".
-- **TASE sectors: Yahoo search**, fetched once when an instrument is first added and cached
-  for 30 days. Same Yahoo risk as TASE prices; without it, TASE stocks land in "Other".
+  without claiming GICS, which is licensed). A mapping table translates Finnhub's
+  `finnhubIndustry` onto them (and the chosen TASE source's sectors, from M2); unmapped values
+  go to "Other".
+- **TASE sectors:** none yet. TASE stocks land in "Other" until the compliant TASE source
+  provides sectors (Yahoo is excluded with decision 1).
 - **ETF size:** no free AUM source. ETFs form their own group and take the median size
   (ADR 0008).
 
@@ -193,26 +196,29 @@ business day after 13:30 UTC (it was updated at 13:20 UTC on the day measured); 
 known rate carries over weekends and holidays. Fallback: Twelve Data `/exchange_rate`
 (1 credit). Shown only in tooltips, with attribution.
 
-### Owner decisions this record needs
+### Owner decisions (2026-12-04)
 
-1. **Yahoo for TASE prices and sectors** in the private launch: accept the terms risk, or
-   leave TASE without prices, or pay TASE Data Hub.
-2. **Overnight:** wait for the 7 December measurement of exchange overnight trades on
-   Finnhub, or pay for BOATS now.
-3. **TASE market cap:** median-size estimate (free), or registering with TASE Data Hub to see
-   whether a free product carries share counts, or the paid end-of-day product.
-4. **US extended hours:** accept that post-market (and largely pre-market) moves are mostly
-   invisible on free data, or allow Yahoo as a US extended-hours fallback (one request per
-   symbol per refresh to an endpoint whose terms prohibit automated access; this engineer
-   recommends against it), or pay for a consolidated extended-hours feed (Tiingo Power, as in
-   Option E).
+1. **TASE prices and sectors: find a compliant source; no Yahoo.** The lead drafts a TASE
+   Data Hub pricing inquiry for the owner to send and evaluates one low-cost paid feed; the
+   choice is made by M2. Yahoo is reconsidered only if nothing compliant and affordable
+   exists, and only by a new owner decision.
+2. **Overnight: wait for the measurement.** Measure whether Finnhub's free stream carries
+   the exchanges' overnight trades from Monday 7 December 2026, 02:00 UTC; decide on a paid
+   BOATS feed at M2 (together with decision 4).
+3. **TASE market cap: median-size estimate only**, until a paid source exists. TASE tiles
+   are equal-sized among themselves in By sector view, with the "size estimated" tooltip.
+4. **US extended hours: free now, decide at M2.** Post-market and most pre-market moves
+   stay largely invisible on free data until then. At M2 the owner decides on Tiingo Power
+   plus the BOATS add-on (about USD 39 a month, personal use). Yahoo is not used as a
+   fallback.
 
 ## Consequences
 
 - **Easier:** one primary US vendor; search that never waits on a vendor; every gap is
   visible on the tile (session, freshness, age) instead of hidden.
-- **Harder:** five adapters (Finnhub stream and REST, Tiingo, Yahoo, Twelve Data reference
-  lists, Bank of Israel) and two sector mapping tables to maintain. Vendor labels cannot be
+- **Harder:** four free adapters (Finnhub stream and REST, Tiingo, Twelve Data reference
+  lists, Bank of Israel), plus the TASE adapter chosen by M2, and a sector mapping table to
+  maintain. Vendor labels cannot be
   trusted (agorot versus shekels, shekels labelled as dollars, segment MICs), so each
   adapter's tests pin the unit it verified.
 - **Must do next:** measure post-market again on an earnings evening (one quiet 15-minute
@@ -224,18 +230,17 @@ known rate carries over weekends and holidays. Fallback: Twelve Data `/exchange_
   overnight source and Twelve Data Basic as covering TASE end-of-day; both are no longer true
   (Pyth requires a paid key since August 2026; Twelve Data Basic refuses TASE symbols).
   ADR 0003 deferred concrete sources to this record, so it is not superseded; the roadmap's
-  M1 exit criterion "a free sector source covering TASE identified" is met only through Yahoo.
+  M1 exit criterion "a free sector source covering TASE identified" is **not met** by any
+  compliant free source; TASE sectors wait for the M2 TASE source.
 - **A product rule that free data cannot serve yet:** [market sessions](../domain/market-sessions.md)
   and [ADR 0008](0008-treemap-sizing-and-color.md) color post-market tiles by the after-hours
   reaction so that earnings moves stand out. On free data that move is mostly missing
-  (measured), so those tiles will mostly show a stale close. The rule stays right; the data
-  to serve it needs owner decision 4.
-- **Risks accepted if approved:** Yahoo may block or change its endpoints without notice
-  (TASE tiles would then lose prices and new TASE stocks would land in "Other"); Finnhub's
-  free stream is a partial view of the market; every free source is licensed for personal
-  use only, as ADR 0002 already accepts.
+  (measured), so those tiles will mostly show a stale close. The rule stays right; the owner
+  decides at M2 whether to pay for the data that serves it (decision 4).
+- **Risks accepted:** Finnhub's free stream is a partial view of the market; every free
+  source is licensed for personal use only, as ADR 0002 already accepts. Until M2, TASE
+  has no live prices in live mode.
 - **We would know this is wrong if:** an earnings-evening measurement still shows Finnhub's
   stream silent in post-market (then the stream should not be described to users as covering
   extended hours at all), the 7 December measurement shows no exchange overnight trades,
-  tiles routinely show stale prices during the regular session for watched liquid stocks, or
-  Yahoo requests start failing.
+  or tiles routinely show stale prices during the regular session for watched liquid stocks.
