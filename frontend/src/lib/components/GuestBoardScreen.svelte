@@ -48,6 +48,7 @@ the stock back.
 	import FloatingPanel from './FloatingPanel.svelte';
 	import { isTextEntryElement } from './keyboardTargets.ts';
 	import SectorTreemap from './SectorTreemap.svelte';
+	import SessionIcon from './SessionIcon.svelte';
 	import TileDetails from './TileDetails.svelte';
 	import TileMenu from './TileMenu.svelte';
 	import type { ScreenPoint, TileInteractions } from './tileInteractions';
@@ -528,7 +529,12 @@ the stock back.
 				<p class="market-sessions">
 					{#each marketSessions as item (item.session)}
 						<span class="market-session session-{item.session}">
-							<span class="session-dot" aria-hidden="true"></span>
+							{#if item.session === 'regular' || item.session === 'closed'}
+								<span class="session-dot" aria-hidden="true"></span>
+							{:else}
+								<!-- The chip's words name the session; the icon repeats them. -->
+								<SessionIcon session={item.session} decorative />
+							{/if}
 							{item.exchangeNames.join(', ')}: {describeSession(item.session).toLowerCase()}
 						</span>
 					{/each}
@@ -855,16 +861,29 @@ the stock back.
 	.market-sessions {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.25rem 1.25rem;
-		margin: 0.45rem 0 0;
+		gap: 0.4rem 0.5rem;
+		margin: 0.55rem 0 0;
 		font-size: 0.8125rem;
 		color: var(--text-muted-color);
 	}
 
+	/* Each market's state as a chip, so it is stated, not only hinted by a dot. */
 	.market-session {
 		display: inline-flex;
 		align-items: center;
 		gap: 0.45rem;
+		padding: 0.2rem 0.65rem 0.2rem 0.55rem;
+		border: 1px solid var(--hairline-color);
+		/* A pill on one line; still tidy when a long list of exchanges wraps on a phone. */
+		border-radius: 0.9rem;
+		background: var(--card-background-color);
+		color: var(--text-color);
+	}
+
+	.market-session :global(.session-icon) {
+		width: 0.95em;
+		height: 0.95em;
+		color: var(--session-extended-color);
 	}
 
 	/* The dot repeats what the words say (open, extended hours, closed); it is not the cue. */

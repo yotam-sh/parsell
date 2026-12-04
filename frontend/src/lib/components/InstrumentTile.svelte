@@ -239,7 +239,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	.instrument-tile:hover {
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.08),
-			inset 0 0 0 1.5px rgb(255 255 255 / 0.6);
+			inset 0 0 0 2px rgb(255 255 255 / 0.7);
 	}
 
 	.instrument-tile:focus-visible {
@@ -260,8 +260,8 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 
 	/* The session icon names the session; smaller than the ticker so it qualifies, not shouts. */
 	.ticker :global(.session-icon) {
-		width: 0.62em;
-		height: 0.62em;
+		width: 0.75em;
+		height: 0.75em;
 	}
 
 	.ticker {

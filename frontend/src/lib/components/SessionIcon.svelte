@@ -9,7 +9,7 @@ the tile's text contrast.
 	import type { TradingSession } from '#lib/api/types.ts';
 	import { describeSessionIcon } from '#lib/quotes/describeQuote.ts';
 
-	let { session }: { session: TradingSession } = $props();
+	let { session, decorative = false }: { session: TradingSession; decorative?: boolean } = $props();
 
 	const accessibleName = $derived(describeSessionIcon(session));
 </script>
@@ -18,15 +18,16 @@ the tile's text contrast.
 	<svg
 		class="session-icon"
 		viewBox="0 0 16 16"
-		role="img"
-		aria-label={accessibleName}
+		role={decorative ? undefined : 'img'}
+		aria-label={decorative ? undefined : accessibleName}
+		aria-hidden={decorative ? 'true' : undefined}
 		fill="none"
 		stroke="currentColor"
 		stroke-width="1.5"
 		stroke-linecap="round"
 		stroke-linejoin="round"
 	>
-		<title>{accessibleName}</title>
+		{#if !decorative}<title>{accessibleName}</title>{/if}
 		{#if session === 'overnight'}
 			<path d="M11.5 10.5A5 5 0 0 1 5.5 4.5a5 5 0 1 0 6 6Z" />
 		{:else}

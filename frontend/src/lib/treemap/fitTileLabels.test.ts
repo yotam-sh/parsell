@@ -144,7 +144,7 @@ describe('fitTileLabels', () => {
 		);
 	});
 
-	it('shows a short name whole, and a long one only when most of it fits', () => {
+	it('shows a name only when it fits whole', () => {
 		const narrowTile = {
 			width: 80,
 			height: 120,

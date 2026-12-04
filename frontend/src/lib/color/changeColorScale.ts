@@ -55,9 +55,10 @@ const NEUTRAL_CHANGE_COLOR: OklchColor = { lightness: 0.33, chroma: 0, hueDegree
 export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPalette> = {
 	red_green: {
 		label: 'Red and green',
-		// Calm rather than alarm red: a rose loss and an emerald-leaning gain (R01's quality).
-		lossColor: { lightness: 0.54, chroma: 0.15, hueDegrees: 16 },
-		gainColor: { lightness: 0.53, chroma: 0.12, hueDegrees: 152 }
+		// Calm rather than alarm red: a rose loss and an emerald gain (R01's quality). Hues sit
+		// away from orange and yellow, so small moves tint mauve and teal-green, not brown and olive.
+		lossColor: { lightness: 0.54, chroma: 0.16, hueDegrees: 10 },
+		gainColor: { lightness: 0.53, chroma: 0.13, hueDegrees: 160 }
 	},
 	// Red-green is the most common color-vision deficiency; blue and orange stay distinct for
 	// protanopia and deuteranopia alike.
@@ -73,8 +74,8 @@ export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPa
  * chroma it keeps. Strong enough to read as "main hours are off" at a glance, weak enough
  * that the direction of the move stays visible.
  */
-const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.35;
-const OFF_HOURS_CHROMA_KEPT = 0.6;
+const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.32;
+const OFF_HOURS_CHROMA_KEPT = 0.7;
 
 /**
  * Below 1, small moves get proportionally more color than large ones (strength =
