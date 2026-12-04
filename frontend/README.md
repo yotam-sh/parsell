@@ -10,19 +10,19 @@ The browser talks only to Parsell's own API: [docs/api/contract.md](../docs/api/
 
 ## Layout
 
-| Path | Holds |
-|---|---|
-| `src/routes/+page.svelte` | The homepage: the guest board (`/`). Member routes arrive with M5 |
-| `src/routes/dev/performance-harness/` | 200-tile measurement page; not found unless running the dev server or a harness build |
-| `src/lib/api/` | `openapi.json` (exported by the backend), `schema.d.ts` (generated), named type aliases, HTTP client |
-| `src/lib/live/` | The one WebSocket per page (`LiveQuoteConnection`), the message reducer, per-instrument reactive quote cells, the shared price clock |
-| `src/lib/board/` | Guest board rules (20-stock cap, saved form), the reactive `GuestBoardStore`, the screen's injectable dependencies |
-| `src/lib/treemap/` | Squarified sector layout (`layoutTreemapTiles`, `d3-hierarchy` only), the Equal grid, label fitting |
-| `src/lib/color/` | OKLCH maths and contrast, the diverging change scale with session dimming |
-| `src/lib/quotes/` | Staleness classification, wording and number formatting, the market-status line |
-| `src/lib/components/` | Svelte components; `InstrumentTile.svelte` is shared by both views |
-| `src/lib/motion/` | Layout enter and exit transitions, reduced-motion handling |
-| `scripts/` | `report-first-load-javascript.js`, the bundle budget check |
+| Path                                  | Holds                                                                                                                                |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/routes/+page.svelte`             | The homepage: the guest board (`/`). Member routes arrive with M5                                                                    |
+| `src/routes/dev/performance-harness/` | 200-tile measurement page; not found unless running the dev server or a harness build                                                |
+| `src/lib/api/`                        | `openapi.json` (exported by the backend), `schema.d.ts` (generated), named type aliases, HTTP client                                 |
+| `src/lib/live/`                       | The one WebSocket per page (`LiveQuoteConnection`), the message reducer, per-instrument reactive quote cells, the shared price clock |
+| `src/lib/board/`                      | Guest board rules (25-stock cap, saved form), the reactive `GuestBoardStore`, the screen's injectable dependencies                   |
+| `src/lib/treemap/`                    | Squarified sector layout (`layoutTreemapTiles`, `d3-hierarchy` only), the Equal grid, label fitting                                  |
+| `src/lib/color/`                      | OKLCH maths and contrast, the diverging change scale with session dimming                                                            |
+| `src/lib/quotes/`                     | Staleness classification, wording and number formatting, the market-status line                                                      |
+| `src/lib/components/`                 | Svelte components; `InstrumentTile.svelte` is shared by both views                                                                   |
+| `src/lib/motion/`                     | Layout enter and exit transitions, reduced-motion handling                                                                           |
+| `scripts/`                            | `report-first-load-javascript.js`, the bundle budget check                                                                           |
 
 Imports use SvelteKit 3's subpath imports with the real file name, for example
 `#lib/quotes/describeQuote.ts` or `#lib/live/priceClock.svelte.ts`: TypeScript does not add
@@ -122,12 +122,12 @@ moves; only the ring remains, a color fade that marks which price changed.
 
 ### Method
 
-| Budget | How it is measured |
-|---|---|
-| JavaScript on first load | `npm run build && npm run measure:bundle`: every module the SPA fallback page preloads plus the static imports of the `/` page, gzip level 9 (Starlette's `GZipMiddleware` default) |
-| Treemap visible | User Timing mark `parsell:treemap-visible`, set after the first frame that shows every tile with a price. Read it with `performance.getEntriesByName('parsell:treemap-visible')` after a cold load of a production build |
-| One price tick | User Timing measure `parsell:apply-live-message` wraps applying each live message and flushing the DOM. The harness's `measureTicks(iterations, quotesPerMessage)` adds forced style and layout on a 200-tile board |
-| Re-layout at 200 tiles | The harness's `measureRelayout(rounds)` removes and re-adds a tile per round and records frame intervals, long animation frames and the commit cost |
+| Budget                   | How it is measured                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| JavaScript on first load | `npm run build && npm run measure:bundle`: every module the SPA fallback page preloads plus the static imports of the `/` page, gzip level 9 (Starlette's `GZipMiddleware` default)                                      |
+| Treemap visible          | User Timing mark `parsell:treemap-visible`, set after the first frame that shows every tile with a price. Read it with `performance.getEntriesByName('parsell:treemap-visible')` after a cold load of a production build |
+| One price tick           | User Timing measure `parsell:apply-live-message` wraps applying each live message and flushing the DOM. The harness's `measureTicks(iterations, quotesPerMessage)` adds forced style and layout on a 200-tile board      |
+| Re-layout at 200 tiles   | The harness's `measureRelayout(rounds)` removes and re-adds a tile per round and records frame intervals, long animation frames and the commit cost                                                                      |
 
 The harness is at `/dev/performance-harness?tiles=200&view=by_sector` (or `view=equal`). In
 the dev server it always exists; for production numbers build with
@@ -141,16 +141,16 @@ Headless Microsoft Edge 158 on the development laptop, driven by Playwright, pro
 served by `vite preview` (uncompressed) with the fixture backend. "4x CPU" is Chrome DevTools CPU
 throttling, a stand-in for a slower laptop. All values measured, none estimated.
 
-| Budget | Target | Result |
-|---|---|---|
-| First-load JavaScript | under 100 KB gzip | **61.7 KB** (12 files) |
-| Treemap visible, no throttling | under 1 s | median **122 ms** (5 cold loads) |
-| Treemap visible, 20 Mbps / 40 ms | under 1 s | median **378 ms** |
-| Treemap visible, 20 Mbps / 40 ms and 4x CPU | under 1 s | median **738 ms** |
-| One-quote tick, 200 tiles | under 4 ms | median **1.4 ms**, p95 2.7 ms (4x CPU: median 5.8 ms) |
-| Live message in the real app (6 quotes, 20 tiles) | | median **0.9 ms** (in-app measure) |
-| 60-quote tick, 200 tiles | (not a budget) | median 8.9 ms |
-| Re-layout glide, 200 tiles | 60 fps, no dropped frames | steady **8 ms** frames during the glide; the add or remove itself costs median 9.8 ms, max 22 ms, so about one frame per change runs past 20 ms. **Not met strictly.** Equal view: commit median 4.9 ms |
+| Budget                                            | Target                    | Result                                                                                                                                                                                                  |
+| ------------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First-load JavaScript                             | under 100 KB gzip         | **61.7 KB** (12 files)                                                                                                                                                                                  |
+| Treemap visible, no throttling                    | under 1 s                 | median **122 ms** (5 cold loads)                                                                                                                                                                        |
+| Treemap visible, 20 Mbps / 40 ms                  | under 1 s                 | median **378 ms**                                                                                                                                                                                       |
+| Treemap visible, 20 Mbps / 40 ms and 4x CPU       | under 1 s                 | median **738 ms**                                                                                                                                                                                       |
+| One-quote tick, 200 tiles                         | under 4 ms                | median **1.4 ms**, p95 2.7 ms (4x CPU: median 5.8 ms)                                                                                                                                                   |
+| Live message in the real app (6 quotes, 20 tiles) |                           | median **0.9 ms** (in-app measure)                                                                                                                                                                      |
+| 60-quote tick, 200 tiles                          | (not a budget)            | median 8.9 ms                                                                                                                                                                                           |
+| Re-layout glide, 200 tiles                        | 60 fps, no dropped frames | steady **8 ms** frames during the glide; the add or remove itself costs median 9.8 ms, max 22 ms, so about one frame per change runs past 20 ms. **Not met strictly.** Equal view: commit median 4.9 ms |
 
 Re-layout at 200 tiles drops about one frame at the start of a change: the commit (new layout,
 200 tiles' sizes and label fits, style and layout) runs in one frame. Candidates for the visual
