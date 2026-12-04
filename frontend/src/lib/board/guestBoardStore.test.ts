@@ -155,20 +155,21 @@ describe('GuestBoardStore', () => {
 		expect(savedBoardIn(storage)).toEqual({ instrumentIds: null, view: 'equal' });
 	});
 
-	it('holds at most 20 stocks for a guest', async () => {
-		const catalogue = profilesNumbered(25);
+	it('holds at most 25 stocks for a guest', async () => {
+		expect(GUEST_BOARD_INSTRUMENT_LIMIT).toBe(25);
+		const catalogue = profilesNumbered(30);
 		const storage = createMemoryStorage({
 			[GUEST_BOARD_STORAGE_KEY]: JSON.stringify({
-				instrumentIds: catalogue.slice(0, 19).map((profile) => profile.instrument_id),
+				instrumentIds: catalogue.slice(0, 24).map((profile) => profile.instrument_id),
 				view: 'by_sector'
 			})
 		});
 		const board = new GuestBoardStore(storage, createDataSource(catalogue));
 		await board.load();
 		expect(board.isFull).toBe(false);
-		expect(board.addInstrument(catalogue[19] as InstrumentProfile)).toBe('added');
+		expect(board.addInstrument(catalogue[24] as InstrumentProfile)).toBe('added');
 		expect(board.isFull).toBe(true);
-		expect(board.addInstrument(catalogue[20] as InstrumentProfile)).toBe('board_full');
+		expect(board.addInstrument(catalogue[25] as InstrumentProfile)).toBe('board_full');
 		expect(board.instrumentIds).toHaveLength(GUEST_BOARD_INSTRUMENT_LIMIT);
 		expect(savedBoardIn(storage)?.instrumentIds).toHaveLength(GUEST_BOARD_INSTRUMENT_LIMIT);
 	});

@@ -66,6 +66,13 @@ The decision stands; the first build fills in how the guest board is kept:
   returns to following the example.
 - Saved identifiers the server no longer knows, and instruments the live stream reports as
   unknown, are removed with a notice rather than shown as empty tiles.
-- At the 20-stock cap the add-stock dialog explains the limit instead of searching.
+- At the guest limit the add-stock dialog explains the limit instead of searching.
 - The page says "Changes are saved in this browser only." The Save button and sign-up arrive
   with accounts in milestone M5; no placeholder button is shown before then.
+
+## Amendment (2026-12-04): guest limit 25
+
+The example board holds 20 stocks, which equalled the guest limit, so a first-time guest had
+to remove a stock before adding one. The owner raised the guest limit to **25**: the example
+stays a rich first impression and leaves five free slots. The cost is at most five more
+symbols per guest on the data quotas.
