@@ -132,9 +132,10 @@ seen: `1,24` and `1,8,24` (pre-market), `8,24,41` (SPY); their meaning is not de
 | 14:54:36 | 13140 | 14:39:30 | 15.1 min |
 | 21:41:54 (TASE closed) | 13290 | 15:29:00 (bar), `regularMarketTime` 15:29:28 | the day's close |
 
-Median and worst lag: 15.0 and 15.1 minutes over 4 samples; one liquid stock only. The
-adapter label is `DELAYED`, `delay_minutes = 15`; after the close the same endpoint serves
-the closing price, and the session is `CLOSED`.
+Median and worst lag: 15.0 and 15.1 minutes over 4 samples; one liquid stock only. A Yahoo
+adapter would label this `DELAYED`, `delay_minutes = 15`; after the close the same endpoint
+serves the closing price, and the session is `CLOSED`. (No Yahoo adapter is built: the owner
+excluded Yahoo on 2026-12-04, decision 1 in [ADR 0012](../decisions/0012-free-tier-source-matrix.md).)
 
 **Cross-check of the TASE price.** Yahoo's `TEVA.TA` at 14:39:30 UTC was 13140 agorot
 (ILS 131.40). Divided by the Bank of Israel rate of 3.27 that is USD 40.18; Teva in New York
@@ -226,7 +227,9 @@ Read on 2026-12-03. Quotations are from the vendor's own page unless marked [rep
 - **Yahoo is a different kind of risk.** Finnhub and Twelve Data permit API access and
   restrict audience; Yahoo prohibits automated access itself. Yahoo should be used only where
   no other free source exists (TASE prices, TASE sectors), at a minimal request rate, and
-  the owner should accept that explicitly.
+  the owner should accept that explicitly. **Superseded by the owner's decision of
+  2026-12-04: Yahoo is not used**; TASE prices and sectors wait for a compliant source chosen
+  by M2 (decision 1 in [ADR 0012](../decisions/0012-free-tier-source-matrix.md)).
 - **Tiingo's storage clause** (if confirmed) rules out keeping Tiingo prices in SQLite on the
   free plan: an adapter may hold them in memory only.
 - **Pyth is no longer a free source.** The kickoff research and ADR 0003 listed it as the
@@ -259,7 +262,7 @@ sends `api-credits-used` and `api-credits-left` per one-minute window summing to
 | US overnight on BOATS (from 01:00 UTC) | The spike ended before 01:00 UTC; in any case no free source is left to measure: Pyth Hermes answers HTTP 401 without a paid key, and BOATS trades are not on the consolidated tape in real time | Only with a BOATS-licensed feed (paid). A free check that costs little: run `measure_finnhub_websocket.py --run-label us_overnight` for 15 minutes after 01:00 UTC on a weeknight before 7 December, to confirm the stream is silent |
 | US overnight on exchanges | Starts Sunday 6 December 2026, 21:00 New York (Monday 02:00 UTC) | From Monday 7 December 02:05 UTC: `measure_finnhub_websocket.py --run-label us_overnight_exchange`; check whether trades arrive for AAPL and NVDA and which condition codes they carry |
 | Pyth freshness | API key needed; keys come with paid plans | Not planned while Pyth is paid |
-| TASE opening, Friday session, thinly traded TASE stocks | Only TEVA, at the end of a Thursday session, was sampled | Monday to Friday 08:00 to 08:30 UTC with TEVA plus a small cap; on a Friday before 11:45 UTC |
+| TASE opening, Friday session, thinly traded TASE stocks | Only TEVA, at the end of a Thursday session, was sampled, and only through Yahoo, which the owner has since excluded | With the M2 TASE source once chosen ([ADR 0012](../decisions/0012-free-tier-source-matrix.md), decision 1): Monday to Friday 08:00 to 08:30 UTC with TEVA plus a small cap; on a Friday before 11:45 UTC |
 | TASE Data Hub data | Registration was out of scope | After the owner decides to register: one call per free product, recording fields and HTTP reachability from the production server |
 | Composition of Finnhub's free stream | Finnhub does not document which venues the free stream carries | Compare a day's stream trade count and volume per symbol with the consolidated volume from a licensed source |
 | Finnhub at its 50-symbol stream limit | Only 7 symbols were subscribed | Subscribe 50 symbols and then a 51st; record whether the 51st is refused or silently dropped |

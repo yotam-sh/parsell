@@ -18,9 +18,9 @@ production adapters parse vendor JSON into typed models instead, so this is not 
 | File | What it does |
 |---|---|
 | `spike_common.py` | Key loading, redaction, per-provider token buckets, quota ledger |
-| `measure_rest_freshness.py` | Polls Finnhub `/quote`, Twelve Data `/quote`, Tiingo `/iex`, Yahoo chart and Pyth Hermes; records each quote's own timestamp against receipt time |
+| `measure_rest_freshness.py` | Polls Finnhub `/quote`, Twelve Data `/quote`, Tiingo `/iex` and Pyth Hermes (and Yahoo's chart endpoint only with `--include-yahoo`); records each quote's own timestamp against receipt time |
 | `measure_finnhub_websocket.py` | Subscribes to Finnhub's free trade stream; records message cadence and trade-to-receipt lag per symbol |
-| `probe_search_profiles_fx.py` | Fixed set of calls for symbol search, company profiles (market cap, sector), ETF data and USD/ILS |
+| `probe_search_profiles_fx.py` | Fixed set of calls for symbol search, company profiles (market cap, sector), ETF data and USD/ILS (Yahoo only when named in `--providers`) |
 | `summarize_results.py` | Turns `results/*.jsonl` into the Markdown tables used in the research document |
 
 ## Keys and safety
@@ -55,6 +55,11 @@ uv run --no-project --python 3.14 --with httpx python probe_search_profiles_fx.p
 uv run --no-project --python 3.14 python summarize_results.py
 ```
 
+**Yahoo is off by default.** The owner decided on 2026-12-04 not to use Yahoo, whose terms
+prohibit automated access (decision 1 in [ADR 0012](../../docs/decisions/0012-free-tier-source-matrix.md)).
+`--include-yahoo` (freshness) and `--providers ...,yahoo` (probes) exist only to reproduce
+the measurement of 2026-12-03; they send a browser User-Agent, on Yahoo requests only.
+
 Before a run, check the local clock against NTP (on Windows:
 `w32tm /stripchart /computer:time.windows.com /samples:3 /dataonly`); lag is computed from
 the local clock.
@@ -70,7 +75,7 @@ together stay under the published limit.
 | Finnhub | 60/min, 30/s | 50/min, 260 per run | 30/min, 30 per run |
 | Twelve Data Basic | 8 credits/min, 800/day | 7/min, 70 per run | 3/min, 14 per run |
 | Tiingo free | 50/hour, 1,000/day, 500 symbols/month | 40/hour, 14 per run | 20/hour, 10 per run |
-| Yahoo (unofficial) | none published | 6 per run | 4 per run |
+| Yahoo (unofficial; opt-in only) | none published | 6 per run | 4 per run |
 | Pyth Hermes | API key required since 2026-08-26 | 4 per run | none |
 
 ## Measuring the sessions this spike could not observe
@@ -84,4 +89,4 @@ these labels:
 |---|---|---|---|
 | US post-market, later in the session | 21:00 to 01:00 | `us_post_market` | Measured once, 21:41 to 21:56 UTC; repeat near 00:00 UTC and on an earnings evening |
 | US overnight | 01:00 to 09:00 (ATSs), 02:00 to 09:00 (exchanges), Sunday to Thursday nights (New York) | `us_overnight` | From Sunday 2026-12-06 21:00 New York (Monday 02:00 UTC), Nasdaq and NYSE Arca run their own overnight session, reported to the SIP; check whether Finnhub's stream then carries overnight trades |
-| TASE opening | 07:59 to 08:30 Monday to Friday | `tase_open` | Yahoo is the only free TASE price source found |
+| TASE opening, and a Friday session | 07:59 to 08:30 Monday to Friday; Friday trading ends 11:45 | n/a | No compliant free TASE price source exists; Yahoo is excluded (owner decision 1, ADR 0012). Measure the **M2 TASE source** at the open and on a Friday once it is chosen, through its own adapter or a script added for it |

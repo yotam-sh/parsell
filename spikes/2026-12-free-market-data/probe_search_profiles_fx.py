@@ -22,10 +22,10 @@ import httpx
 
 from spike_common import (
     FINNHUB_KEY_VARIABLE,
-    GENERIC_USER_AGENT,
     RESULTS_DIRECTORY,
     TIINGO_KEY_VARIABLE,
     TWELVE_DATA_KEY_VARIABLE,
+    YAHOO_BROWSER_USER_AGENT,
     ProviderBudget,
     append_jsonl,
     get_json_within_budget,
@@ -343,13 +343,13 @@ class CoverageProbe:
         )
 
     async def probe_yahoo(self) -> None:
-        """Yahoo search and quote (unofficial). Two requests, by design."""
+        """Yahoo search and quote (unofficial). Two requests, and only when named in --providers."""
         await self._probe(
             self.yahoo_budget,
             "/v1/finance/search",
             "https://query1.finance.yahoo.com/v1/finance/search",
             params={"q": "teva", "quotesCount": "10", "newsCount": "0"},
-            headers={"User-Agent": GENERIC_USER_AGENT},
+            headers={"User-Agent": YAHOO_BROWSER_USER_AGENT},
             interesting_keys=("symbol", "shortname", "exchange", "exchDisp", "quoteType", "sector", "industry"),
             list_key="quotes",
         )
@@ -358,7 +358,7 @@ class CoverageProbe:
             "/v7/finance/quote",
             "https://query1.finance.yahoo.com/v7/finance/quote",
             params={"symbols": "AAPL,TEVA.TA"},
-            headers={"User-Agent": GENERIC_USER_AGENT},
+            headers={"User-Agent": YAHOO_BROWSER_USER_AGENT},
             interesting_keys=("quoteResponse", "finance"),
         )
 
@@ -384,6 +384,10 @@ class CoverageProbe:
 
 
 ALL_PROVIDERS = ("finnhub", "finnhub_reference", "twelve_data", "tiingo", "yahoo", "bank_of_israel")
+# Yahoo runs only when named in --providers: owner decision 1 of 2026-12-04 (ADR 0012)
+# excludes it, because its terms prohibit automated access. Naming it is kept only to
+# reproduce the measurement of 2026-12-03.
+DEFAULT_PROVIDERS = tuple(name for name in ALL_PROVIDERS if name != "yahoo")
 
 
 async def run_probes(selected_providers: tuple[str, ...]) -> None:
@@ -419,7 +423,9 @@ def main() -> None:
     """Parse arguments and run the probes."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
-        "--providers", default=",".join(ALL_PROVIDERS), help=f"Comma-separated subset of: {', '.join(ALL_PROVIDERS)}"
+        "--providers",
+        default=",".join(DEFAULT_PROVIDERS),
+        help=f"Comma-separated subset of: {', '.join(ALL_PROVIDERS)} (default leaves out yahoo, excluded by the owner)",
     )
     arguments = parser.parse_args()
     selected = tuple(name.strip() for name in arguments.providers.split(",") if name.strip() in ALL_PROVIDERS)

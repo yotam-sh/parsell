@@ -38,9 +38,12 @@ TWELVE_DATA_KEY_VARIABLE = "PARSELL_TWELVE_DATA_API_KEY"
 TIINGO_KEY_VARIABLE = "PARSELL_TIINGO_API_KEY"
 KEY_VARIABLE_NAMES = (FINNHUB_KEY_VARIABLE, TWELVE_DATA_KEY_VARIABLE, TIINGO_KEY_VARIABLE)
 
-# A neutral browser-like User-Agent. Yahoo rejects some library user agents, and the spike
-# must not identify the project or its owner to outside services.
-GENERIC_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+# Sent on Yahoo requests only, and Yahoo itself is opt-in (owner decision 1 of 2026-12-04 in
+# ADR 0012 excludes it). Yahoo's unofficial endpoints reject some library user agents; vendors
+# with a documented API get httpx's default User-Agent, which names the HTTP library and
+# nothing about the project or its owner, rather than a browser string that misdescribes the
+# client.
+YAHOO_BROWSER_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
 
 _registered_secrets: set[str] = set()
 
