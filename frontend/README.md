@@ -22,8 +22,10 @@ The browser talks only to Parsell's own API: [docs/api/contract.md](../docs/api/
 | `src/lib/quotes/`                     | Staleness classification, wording and number formatting, the market-status line                                                      |
 | `src/lib/components/`                 | Svelte components; `InstrumentTile.svelte` is shared by both views                                                                   |
 | `src/lib/motion/`                     | Layout enter and exit transitions, reduced-motion handling                                                                           |
+| `src/lib/theme/`                      | The test that reads the color tokens in `src/app.css` and checks every text token for 4.5:1 on every surface                         |
 | `src/lib/performance/`                | The performance harness and its synthetic 200-tile board                                                                             |
 | `scripts/`                            | `report-first-load-javascript.js`, the bundle budget check                                                                           |
+| `static/licenses/`                    | Licenses of assets the app ships: `Inter-OFL.txt` for the Inter font                                                                 |
 
 Imports use SvelteKit 3's subpath imports with the real file name, for example
 `#lib/quotes/describeQuote.ts` or `#lib/live/priceClock.svelte.ts`: TypeScript does not add
@@ -89,14 +91,20 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
 ## How the screen stays honest
 
 - **Color** comes from the server's `change_percent`, never re-derived. Diverging scale centred
-  on 0 (an achromatic dark neutral), full strength at ±3%, interpolated in OKLCH, with a
-  color-blind-safe blue and orange palette in the footer. Off-hours sessions dim the fill only.
+  on 0 (an achromatic dark neutral), full strength at ±3%, interpolated in OKLCH with an eased
+  strength ((|change| / 3%) ^ 0.7, so moves within 1% are tinted, not gray), with a
+  color-blind-safe blue and orange palette behind the "Color-blind safe" switch in the board
+  card's header. Off-hours sessions dim the fill only; tiles under light text are shaded darker
+  toward the bottom, which can only raise their contrast.
   Every text line uses the tile's text color at full opacity; the status badge has its own
   darker backing. Unit tests sweep every fill from -6% to +6%, both palettes, every session, for
   4.5:1 contrast of both.
 - **Session**: regular at full strength; pre-market, after hours and overnight dimmed with a
   sunrise, sunset or moon icon (accessible names "Pre-market price" and so on); closed dimmed
-  with no icon. A footer line names each exchange's session.
+  with no icon. The board's heading names each exchange's session as a chip (open green,
+  extended hours amber with the session icon, closed neutral). Sector headers write their change
+  with its sign in a light step of the side's hue; the UI color tokens in `src/app.css` are
+  checked for 4.5:1 by `src/lib/theme/uiColorTokens.test.ts`.
 - **Freshness and staleness** (`src/lib/quotes/classifyPriceStatus.ts`): a closed market is
   "market closed" and never stale; an end-of-day source is "End of day"; otherwise a price is
   stale when older than its designed delay plus **5 minutes in the regular session** or
@@ -128,18 +136,40 @@ context-menu key opens the tile menu (details and "Remove"); Escape closes it an
 Delete or Backspace removes the focused tile; focus moves to the tile that took its place, a
 live region announces the removal, and Control+Z (Command+Z on a Mac) anywhere on the page
 except text fields, or the notice's Undo button, puts it back. Notices have no time limit (WCAG 2.2.1): they stay until dismissed or
-replaced. A sector's "*" is a button that opens its explanation. "Add a stock" opens a modal
-dialog with an ARIA combobox: arrows move through results, Enter adds, Escape closes; focus then
-moves to the new tile.
+replaced. A sector's "*" is a button that opens its explanation.
+
+Adding a stock is a command palette: Control+K (Command+K on a Mac) anywhere, or the one visible
+"Add a stock" button (`aria-keyshortcuts="Control+K Meta+K"`), opens it with the search field
+focused; the same shortcut closes it. It is a modal dialog with an ARIA combobox: arrows move
+through results (and wrap), Enter adds, Escape or the "Esc" button closes. After an add, focus
+moves to the new tile; after closing without adding, focus returns to where it was (a tile, the
+button), else to the button.
+
+## Look and type
+
+The board is an app card (ADR 0010, visual pass 1): an app bar with the "Add a stock" button, a
+heading with the board's name, session chips and capacity, and the board in a raised card with
+its own header and the legend in its footer. Surfaces step up in lightness with elevation
+(page, card, raised panels); tokens live in `src/app.css`.
+
+Type is **Inter**, self-hosted from `@fontsource-variable/inter`: only the Latin subset of the
+variable woff2 (47 KB), `font-display: swap`, tabular figures for numbers. Its OFL 1.1 license
+ships in `static/licenses/Inter-OFL.txt`. Characters outside the subset (the shekel sign) use
+the system font rather than load the 85 KB extended subset.
 
 ## Motion
 
+Quick and subtle: 120 to 240 ms with one ease-out curve (`--ease-out` in `src/app.css`).
+
 Tiles glide to new places after an add, a remove or an undo (CSS transitions on position and
 size, only for that change, never on resize or ticks). A new tile grows in after the others start
-moving; a removed one fades where it stood. A price move shows a brief ring in the gain or loss
-hue and the change slides in from the direction of the move. Numbers are not tweened, because
-in-between values would show prices that never traded. With `prefers-reduced-motion`, nothing
-moves; only the ring remains, a color fade that marks which price changed.
+moving; a removed one fades where it stood. A price move flashes the tile: a ring in a light step
+of the move's hue fades in 700 ms on the tile's edge (never over its text), and the change
+slides in from the direction of the move. Numbers are not tweened, because in-between values
+would show prices that never traded. The palette, the tooltip, the switch and the view
+indicator appear or move in 120 to 180 ms. With `prefers-reduced-motion`, nothing moves: the
+tile reports `data-motion="reduced"`, the change does not slide, and only the flash's color fade
+remains, because it marks which price changed.
 
 ## Performance budgets (ADR 0005)
 
@@ -160,7 +190,27 @@ or a browser driver. A normal build answers "not found" there and contains none 
 code: `__PARSELL_PERFORMANCE_HARNESS__` (set in `vite.config.ts`) is `false`, so the bundler
 drops it (`grep -r parsellPerformanceHarness build/` finds nothing).
 
-### Latest numbers (2026-12-04, M3)
+### Latest numbers (2026-12-04, M4 visual pass 1)
+
+Same method and machine as M3 (below): headless Microsoft Edge 158, Playwright, production build
+served by `vite preview` with the fixture backend; "4x CPU" is DevTools CPU throttling. All
+values measured.
+
+| Budget                                      | Target                    | Result (M3 in brackets)                                                                                        |
+| ------------------------------------------- | ------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| First-load JavaScript                       | under 100 KB gzip         | **63.6 KB** (62.2). Inter adds a 47 KB font file, not JavaScript                                               |
+| Treemap visible, no throttling              | under 1 s                 | median **141 ms** (122), 5 cold loads                                                                          |
+| Treemap visible, 20 Mbps / 40 ms            | under 1 s                 | median **395 ms** (378)                                                                                        |
+| Treemap visible, 20 Mbps / 40 ms and 4x CPU | under 1 s                 | median **868 ms** (738)                                                                                        |
+| One-quote tick, 200 tiles                   | under 4 ms                | median **1.7 ms**, p95 2.6 ms (1.4 and 2.7); 4x CPU median 6.9 ms (5.8)                                        |
+| 60-quote tick, 200 tiles                    | (not a budget)            | median 11.0 ms (8.9)                                                                                           |
+| Re-layout glide, 200 tiles                  | 60 fps, no dropped frames | steady 7 ms frames; the commit costs median 14 ms, max 48 ms (9.8 and 22). **Not met strictly**, and now worse |
+
+The richer tiles (shading, hairline, larger corner mark) and sector-header fitting make the
+re-layout commit heavier; it was already the one budget not strictly met. Follow-up: transform-
+only movement with deferred label refits, or no glide above some tile count.
+
+### Numbers at M3 (2026-12-04)
 
 Headless Microsoft Edge 158 on the development laptop, driven by Playwright, production build
 served by `vite preview` (uncompressed) with the fixture backend. "4x CPU" is Chrome DevTools CPU
