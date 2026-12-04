@@ -128,6 +128,46 @@ describe('LiveQuoteConnection', () => {
 		expect(states.at(-1)).toBe('open');
 	});
 
+	it('keeps backing off while the server accepts sockets but fails before a snapshot', () => {
+		const { sockets, latestSocket } = openTestConnection();
+		const waitsBeforeEachReconnect: number[] = [];
+		for (let failure = 0; failure < 4; failure += 1) {
+			latestSocket().simulateOpen();
+			latestSocket().simulateDrop(); // accepted, then closed with 1011: no snapshot
+			const socketCount = sockets.length;
+			let waited = 0;
+			while (sockets.length === socketCount) {
+				vi.advanceTimersByTime(50);
+				waited += 50;
+			}
+			waitsBeforeEachReconnect.push(waited);
+		}
+		expect(waitsBeforeEachReconnect).toEqual([
+			INITIAL_RECONNECT_DELAY_MILLISECONDS,
+			INITIAL_RECONNECT_DELAY_MILLISECONDS * 2,
+			INITIAL_RECONNECT_DELAY_MILLISECONDS * 4,
+			INITIAL_RECONNECT_DELAY_MILLISECONDS * 8
+		]);
+	});
+
+	it('resets the backoff once a connection delivers its first snapshot', () => {
+		const { sockets, latestSocket } = openTestConnection();
+		latestSocket().simulateOpen();
+		latestSocket().simulateDrop();
+		vi.advanceTimersByTime(INITIAL_RECONNECT_DELAY_MILLISECONDS);
+		latestSocket().simulateOpen();
+		latestSocket().simulateDrop();
+		vi.advanceTimersByTime(INITIAL_RECONNECT_DELAY_MILLISECONDS * 2);
+		expect(sockets).toHaveLength(3);
+		latestSocket().simulateOpen();
+		latestSocket().simulateServerText(
+			'{"type":"snapshot","quotes":[],"unknown_instrument_ids":[]}'
+		);
+		latestSocket().simulateDrop();
+		vi.advanceTimersByTime(INITIAL_RECONNECT_DELAY_MILLISECONDS);
+		expect(sockets).toHaveLength(4);
+	});
+
 	it('stops for good when the page closes it', () => {
 		const { connection, sockets, states, latestSocket } = openTestConnection();
 		latestSocket().simulateOpen();
