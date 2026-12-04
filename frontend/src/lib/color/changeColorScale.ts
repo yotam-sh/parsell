@@ -4,8 +4,9 @@
  * outside the regular session get a dimmed fill; text keeps at least 4.5:1 contrast on every
  * fill, flipping between light and dark text where needed.
  *
- * Exact values are a neutral first pass; the visual pass (ADR 0010, milestone M4) tunes them.
- * Every value is checked by the contrast unit tests, so tuning cannot silently break legibility.
+ * Values set by visual pass 1 (ADR 0008 amendment of 2026-12-04): a calm rose and a calm green
+ * of equal lightness, a cool dark neutral. Every value is checked by the contrast unit tests, so
+ * tuning cannot silently break legibility.
  */
 import type { TradingSession } from '#lib/api/types.ts';
 import {
@@ -31,10 +32,17 @@ interface ChangeColorPalette {
 	gainColor: OklchColor;
 }
 
-/** Page and board background; dimmed fills move toward it. */
+/** The board card's surface (`--card-background-color`); dimmed fills move toward it. */
 export const BOARD_BACKGROUND_COLOR: OklchColor = {
-	lightness: 0.17,
+	lightness: 0.19,
 	chroma: 0.008,
+	hueDegrees: 260
+};
+
+/** The raised surface of popovers and the details card (`--raised-background-color`). */
+export const RAISED_SURFACE_COLOR: OklchColor = {
+	lightness: 0.23,
+	chroma: 0.009,
 	hueDegrees: 260
 };
 
@@ -42,20 +50,21 @@ export const BOARD_BACKGROUND_COLOR: OklchColor = {
  * The neutral midpoint. Achromatic, so the scale is continuous through 0% whichever side's
  * hue it blends toward.
  */
-const NEUTRAL_CHANGE_COLOR: OklchColor = { lightness: 0.34, chroma: 0, hueDegrees: 0 };
+const NEUTRAL_CHANGE_COLOR: OklchColor = { lightness: 0.33, chroma: 0, hueDegrees: 0 };
 
 export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPalette> = {
 	red_green: {
 		label: 'Red and green',
-		lossColor: { lightness: 0.53, chroma: 0.19, hueDegrees: 25 },
-		gainColor: { lightness: 0.53, chroma: 0.15, hueDegrees: 150 }
+		// Calm rather than alarm red: a rose loss and an emerald-leaning gain (R01's quality).
+		lossColor: { lightness: 0.54, chroma: 0.15, hueDegrees: 16 },
+		gainColor: { lightness: 0.53, chroma: 0.12, hueDegrees: 152 }
 	},
 	// Red-green is the most common color-vision deficiency; blue and orange stay distinct for
 	// protanopia and deuteranopia alike.
 	blue_orange: {
 		label: 'Blue and orange (color-blind safe)',
-		lossColor: { lightness: 0.55, chroma: 0.14, hueDegrees: 55 },
-		gainColor: { lightness: 0.52, chroma: 0.16, hueDegrees: 255 }
+		lossColor: { lightness: 0.55, chroma: 0.13, hueDegrees: 55 },
+		gainColor: { lightness: 0.53, chroma: 0.14, hueDegrees: 252 }
 	}
 };
 
@@ -201,24 +210,66 @@ export function buildLegendGradientStops(paletteName: ChangeColorPaletteName): s
 	}).join(', ');
 }
 
-const priceMoveRingHexCache = new Map<string, string>();
+const priceFlashHexCache = new Map<string, string>();
 
-/** Ring colors for the brief tint that marks a price move: lighter steps of each side's hue. */
-export function resolvePriceMoveRingHex(
+/**
+ * The color of the brief flash that marks a price move: a light step of the side's hue, drawn as
+ * a ring on the tile's edge (never over its text, so text contrast never drops).
+ */
+export function resolvePriceFlashHex(
 	direction: 'up' | 'down',
 	paletteName: ChangeColorPaletteName
 ): string {
 	const cacheKey = `${paletteName}|${direction}`;
-	let ringHex = priceMoveRingHexCache.get(cacheKey);
-	if (!ringHex) {
+	let flashHex = priceFlashHexCache.get(cacheKey);
+	if (!flashHex) {
 		const palette = CHANGE_COLOR_PALETTES[paletteName];
 		const sideColor = direction === 'up' ? palette.gainColor : palette.lossColor;
-		ringHex = formatOklchAsHex({
-			lightness: 0.8,
-			chroma: sideColor.chroma,
-			hueDegrees: sideColor.hueDegrees
-		});
-		priceMoveRingHexCache.set(cacheKey, ringHex);
+		flashHex = formatOklchAsHex(
+			mapOklchIntoSrgbGamut({
+				lightness: 0.87,
+				chroma: sideColor.chroma,
+				hueDegrees: sideColor.hueDegrees
+			})
+		);
+		priceFlashHexCache.set(cacheKey, flashHex);
 	}
-	return ringHex;
+	return flashHex;
 }
+
+/** Lightness of change text on the dark surfaces: light enough for 4.5:1 on the raised one. */
+const CHANGE_TEXT_LIGHTNESS = 0.8;
+const CHANGE_TEXT_CHROMA_LIMIT = 0.12;
+
+/**
+ * Text color for a signed change written on a surface (sector headers, the details card): a
+ * light step of the side's hue, or the muted text color at exactly zero. The sign is always
+ * written too, so the color is never the only cue. Tests check 4.5:1 on the card and raised
+ * surfaces.
+ */
+export function resolveChangeTextHex(
+	changePercent: number,
+	paletteName: ChangeColorPaletteName
+): string {
+	if (changePercent === 0) return NEUTRAL_CHANGE_TEXT_HEX;
+	const cacheKey = `${paletteName}|${changePercent > 0 ? 'gain' : 'loss'}`;
+	let textHex = changeTextHexCache.get(cacheKey);
+	if (!textHex) {
+		const palette = CHANGE_COLOR_PALETTES[paletteName];
+		const sideColor = changePercent > 0 ? palette.gainColor : palette.lossColor;
+		textHex = formatOklchAsHex(
+			mapOklchIntoSrgbGamut({
+				lightness: CHANGE_TEXT_LIGHTNESS,
+				chroma: Math.min(sideColor.chroma, CHANGE_TEXT_CHROMA_LIMIT),
+				hueDegrees: sideColor.hueDegrees
+			})
+		);
+		changeTextHexCache.set(cacheKey, textHex);
+	}
+	return textHex;
+}
+
+const changeTextHexCache = new Map<string, string>();
+
+/** `--text-muted-color`: an unchanged value reads as neutral text. */
+export const NEUTRAL_CHANGE_TEXT_HEX = '#a0a5ac';

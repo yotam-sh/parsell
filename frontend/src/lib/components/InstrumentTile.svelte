@@ -11,6 +11,9 @@ What it shows, honestly:
   stale, a corner mark when delayed or end-of-day by design. A status badge spells it out when
   it fits, and the tile's accessible name always says it.
 - Ticker, change, price and name as space allows; tiny tiles show details on hover or focus.
+- A brief flash when its price moves: a ring in a light step of the move's hue (never over the
+  text), and the change slides in from the direction of the move. With reduced motion only the
+  ring's color fade remains (`data-motion="reduced"`).
 
 Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the tile.
 -->
@@ -18,12 +21,13 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	import type { InstrumentProfile } from '#lib/api/types.ts';
 	import {
 		AWAITING_PRICE_TILE_COLORS,
-		resolvePriceMoveRingHex,
+		resolvePriceFlashHex,
 		resolveTileColors,
 		type ChangeColorPaletteName
 	} from '#lib/color/changeColorScale.ts';
 	import type { InstrumentQuoteCell } from '#lib/live/instrumentQuoteStore.svelte.ts';
 	import type { PriceClock } from '#lib/live/priceClock.svelte.ts';
+	import { isReducedMotionPreferred } from '#lib/motion/boardMotion.ts';
 	import { choosePriceStatusCue, classifyPriceStatus } from '#lib/quotes/classifyPriceStatus.ts';
 	import {
 		buildTileAccessibleLabel,
@@ -79,6 +83,10 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		})
 	);
 	const recentPriceMove = $derived(quoteCell.recentPriceMove);
+	/** Movement (the sliding change) only when the viewer has not asked for reduced motion. */
+	const motionAllowed = $derived(!isReducedMotionPreferred());
+	/** Small tiles get a tighter corner, so the radius never eats into a sliver. */
+	const isCompact = $derived(Math.min(width, height) < 40);
 	const isDescribed = $derived(interactions.describedInstrumentId === profile.instrument_id);
 	const isMenuOpen = $derived(interactions.actionsInstrumentId === profile.instrument_id);
 
@@ -100,9 +108,11 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	bind:this={tileElement}
 	type="button"
 	class="instrument-tile"
+	class:compact={isCompact}
 	data-instrument-id={profile.instrument_id}
 	data-status={statusKind}
 	data-session={quote?.session ?? 'awaiting'}
+	data-motion={motionAllowed ? 'full' : 'reduced'}
 	aria-label={accessibleLabel}
 	aria-describedby={isDescribed ? interactions.tooltipElementId : undefined}
 	aria-haspopup="dialog"
@@ -136,11 +146,9 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	{#if recentPriceMove}
 		{#key recentPriceMove.sequence}
 			<span
-				class="price-move-ring"
-				style:--price-move-ring-color={resolvePriceMoveRingHex(
-					recentPriceMove.direction,
-					paletteName
-				)}
+				class="price-flash"
+				data-price-flash={recentPriceMove.direction}
+				style:--price-flash-color={resolvePriceFlashHex(recentPriceMove.direction, paletteName)}
 				aria-hidden="true"
 			></span>
 		{/key}
@@ -165,8 +173,8 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 					<!-- Re-created on every change, so its arrival animation replays (CSS only: cheap). -->
 					<span
 						class="change"
-						class:arrived-moving-up={recentPriceMove?.direction === 'up'}
-						class:arrived-moving-down={recentPriceMove?.direction === 'down'}
+						class:arrived-moving-up={motionAllowed && recentPriceMove?.direction === 'up'}
+						class:arrived-moving-down={motionAllowed && recentPriceMove?.direction === 'down'}
 					>
 						{changeText}
 					</span>
@@ -196,13 +204,27 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		margin: 0;
 		padding: 4px;
 		border: 0;
-		border-radius: 3px;
+		border-radius: 6px;
 		font: inherit;
 		text-align: center;
 		overflow: hidden;
 		cursor: pointer;
 		contain: strict;
-		transition: background-color 400ms ease-out;
+		/* A faint top highlight gives the tile a surface without touching its fill color. */
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.07);
+		transition:
+			background-color 400ms ease-out,
+			box-shadow var(--duration-quick) var(--ease-out);
+	}
+
+	.instrument-tile.compact {
+		border-radius: 3px;
+	}
+
+	.instrument-tile:hover {
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.07),
+			inset 0 0 0 1.5px rgb(255 255 255 / 0.55);
 	}
 
 	.instrument-tile:focus-visible {
@@ -227,7 +249,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		gap: 0.25em;
 		font-size: var(--ticker-font-size);
 		font-weight: 650;
-		letter-spacing: 0.01em;
+		letter-spacing: -0.01em;
 		white-space: nowrap;
 	}
 
@@ -243,21 +265,32 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 
 	/* Every line uses the tile's text color at full opacity: the contrast tests cover it. */
 	.change {
-		font-weight: 600;
+		font-weight: 560;
+	}
+
+	.price {
+		font-weight: 430;
+	}
+
+	.name {
+		font-weight: 400;
+		letter-spacing: 0.005em;
 	}
 
 	/*
 	 * The badge sits on a darker step of the tile's own color; both colors come from the color
-	 * scale, whose tests check the badge text for 4.5:1 on every fill.
+	 * scale, whose tests check the badge text for 4.5:1 on every fill. It is drawn a little
+	 * smaller than the detail lines, so it qualifies the price without shouting.
 	 */
 	.status-badge {
-		margin: 0.15em 0;
-		padding: 0.05em 0.4em;
+		margin: 0.2em 0;
+		padding: 0.12em 0.55em;
 		border: 1px solid transparent;
-		border-radius: 0.6em;
+		border-radius: 999px;
 		background: var(--status-badge-backing-color);
 		color: var(--status-badge-text-color);
-		font-size: var(--detail-font-size);
+		font-size: calc(var(--detail-font-size) * 0.86);
+		font-weight: 520;
 		line-height: 1.3;
 		white-space: nowrap;
 	}
@@ -286,7 +319,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	.status-cue-dashed_edge {
 		inset: 1px;
 		border: 2px dashed currentColor;
-		border-radius: 2px;
+		border-radius: inherit;
 	}
 
 	/* Delayed or end of day by design: a folded corner. */
@@ -299,33 +332,37 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		clip-path: polygon(0 0, 100% 0, 100% 100%);
 	}
 
-	/* The tint that shows which price just moved: a ring, so it never lowers text contrast. */
-	.price-move-ring {
+	/*
+	 * The live price flash: a ring in a light step of the move's hue that fades out, so it says
+	 * which price just moved without covering (or lowering the contrast of) any text. Brief and
+	 * subtle; a color fade only, so it stays under reduced motion.
+	 */
+	.price-flash {
 		position: absolute;
 		inset: 0;
-		border: 2px solid var(--price-move-ring-color);
 		border-radius: inherit;
+		box-shadow: inset 0 0 0 2px var(--price-flash-color);
 		opacity: 0;
 		pointer-events: none;
-		animation: price-move-ring-fade 900ms ease-out;
+		animation: price-flash-fade 700ms var(--ease-out);
 	}
 
-	@keyframes price-move-ring-fade {
-		from {
-			opacity: 0.9;
+	@keyframes price-flash-fade {
+		0% {
+			opacity: 0.95;
 		}
-		to {
+		100% {
 			opacity: 0;
 		}
 	}
 
 	/* A changed number slides in a few pixels in the direction of the move. */
 	.arrived-moving-up {
-		animation: number-arrives-from-below 180ms cubic-bezier(0.2, 0, 0, 1);
+		animation: number-arrives-from-below 180ms var(--ease-out);
 	}
 
 	.arrived-moving-down {
-		animation: number-arrives-from-above 180ms cubic-bezier(0.2, 0, 0, 1);
+		animation: number-arrives-from-above 180ms var(--ease-out);
 	}
 
 	@keyframes number-arrives-from-below {
@@ -342,7 +379,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		}
 	}
 
-	/* Reduced motion: nothing moves. The price-move ring stays: a color fade, no movement. */
+	/* Reduced motion: nothing moves. The flash stays: a color fade, no movement. */
 	@media (prefers-reduced-motion: reduce) {
 		.instrument-tile {
 			transition: none;

@@ -1,8 +1,10 @@
 <!--
 @component
-The homepage: the guest's treemap (ADR 0007). Loads the example board or the guest's saved
-board, streams live quotes over one WebSocket, and offers the view switch, the palette setting
-and the one "Add a stock" button. Dependencies (API, storage, socket) are injectable so the
+The homepage: the guest's treemap (ADR 0007), framed as an app: an app bar with the one "Add a
+stock" button (it opens the command palette, as Control+K or Command+K does anywhere), the
+board's heading with each market's session, and the board in a card with its view switch,
+color-blind setting and legend. Loads the example board or the guest's saved board and streams
+live quotes over one WebSocket. Dependencies (API, storage, socket) are injectable so the
 add-stock flow can be tested without a server.
 
 Notices stay until dismissed or replaced (no time limit, WCAG 2.2.1) and are announced in a
@@ -25,10 +27,6 @@ the stock back.
 		type LiveQuoteStream
 	} from '#lib/board/guestBoardScreenDependencies.ts';
 	import { GuestBoardStore, type RemovedInstrument } from '#lib/board/guestBoardStore.svelte.ts';
-	import {
-		CHANGE_COLOR_PALETTES,
-		type ChangeColorPaletteName
-	} from '#lib/color/changeColorScale.ts';
 	import { InstrumentQuoteStore } from '#lib/live/instrumentQuoteStore.svelte.ts';
 	import {
 		computeReconnectDelayMilliseconds,
@@ -41,7 +39,7 @@ the stock back.
 		LAYOUT_ANIMATION_WINDOW_MILLISECONDS
 	} from '#lib/motion/boardMotion.ts';
 	import { ViewerPreferences } from '#lib/preferences/viewerPreferences.svelte.ts';
-	import { tickerOf } from '#lib/quotes/describeQuote.ts';
+	import { describeSession, tickerOf } from '#lib/quotes/describeQuote.ts';
 	import { summarizeMarketSessions } from '#lib/quotes/summarizeMarketSessions.ts';
 	import { resolveTileAreaWeights } from '#lib/treemap/layoutTreemapTiles.ts';
 	import AddInstrumentDialog from './AddInstrumentDialog.svelte';
@@ -110,6 +108,9 @@ the stock back.
 		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
 	const undoShortcutName = isApplePlatform ? 'Command+Z' : 'Control+Z';
 	const undoShortcutHint = isApplePlatform ? '⌘Z' : 'Ctrl+Z';
+	const paletteShortcutHint = isApplePlatform ? '⌘K' : 'Ctrl K';
+	/** Where focus was before the palette opened; it goes back there when the palette closes. */
+	let focusBeforePalette: HTMLElement | null = null;
 
 	const profilesById = $derived(
 		new Map(board.profiles.map((profile) => [profile.instrument_id, profile]))
@@ -122,14 +123,16 @@ the stock back.
 				: 'equal tiles in board order'
 		}`
 	);
-	const marketSessions = $derived(
-		summarizeMarketSessions(
+	const marketSessions = $derived.by(() => {
+		// Re-summarize whenever any session changes, even for cells this summary created.
+		void quoteStore.sessionChangeCount;
+		return summarizeMarketSessions(
 			board.profiles.map((profile) => ({
 				exchangeName: profile.exchange_name,
 				session: quoteStore.quoteCellFor(profile.instrument_id).session
 			}))
-		)
-	);
+		);
+	});
 	const describedProfile = $derived(
 		describedInstrumentId ? profilesById.get(describedInstrumentId) : undefined
 	);
@@ -300,6 +303,44 @@ the stock back.
 		runNoticeAction(undoNotice);
 	}
 
+	/**
+	 * Control+K (Command+K on a Mac) anywhere opens the add-stock palette, and closes it again
+	 * when it is open. It works from text fields too: it is the page's one command shortcut.
+	 */
+	function handleGlobalKeydown(event: KeyboardEvent) {
+		const isPaletteShortcut =
+			(event.ctrlKey || event.metaKey) &&
+			!event.altKey &&
+			!event.shiftKey &&
+			event.key.toLowerCase() === 'k';
+		if (!isPaletteShortcut) {
+			handleUndoShortcut(event);
+			return;
+		}
+		event.preventDefault();
+		if (isAddDialogOpen) closeAddPalette();
+		else openAddPalette();
+	}
+
+	function openAddPalette() {
+		if (isAddDialogOpen) return;
+		focusBeforePalette =
+			document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		isAddDialogOpen = true;
+	}
+
+	/** Close without adding: focus returns to where it was (the button, a tile), else the button. */
+	function closeAddPalette() {
+		if (!isAddDialogOpen) return;
+		isAddDialogOpen = false;
+		const returnTarget =
+			focusBeforePalette?.isConnected && focusBeforePalette !== document.body
+				? focusBeforePalette
+				: addButtonElement;
+		focusBeforePalette = null;
+		void tick().then(() => returnTarget?.focus());
+	}
+
 	let layoutAnimationTimer: ReturnType<typeof setTimeout> | null = null;
 	/** Let tiles glide for one board change; resizes and ticks never animate the layout. */
 	function animateNextLayoutChange() {
@@ -365,6 +406,7 @@ the stock back.
 				return `Your board has ${board.instrumentLimit} stocks, the most a guest board can hold.`;
 			}
 			isAddDialogOpen = false;
+			focusBeforePalette = null;
 			// Show where the new tile went: focus it, which also opens its details.
 			void focusTile(profile.instrument_id);
 			return null;
@@ -429,57 +471,84 @@ the stock back.
 	);
 </script>
 
-<svelte:window onkeydown={handleUndoShortcut} />
+<svelte:window onkeydown={handleGlobalKeydown} />
 
 <div class="guest-board-screen">
 	{#if showsSampleData}
 		<p class="sample-data-notice" role="note">
-			<strong>Sample data, not real prices.</strong>
-			This server shows illustrative values for development.
+			<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+				<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" />
+				<path d="M8 7.25v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+				<circle cx="8" cy="4.9" r="0.9" fill="currentColor" />
+			</svg>
+			<span>
+				<strong>Sample data, not real prices.</strong>
+				This server shows illustrative values for development.
+			</span>
 		</p>
 	{/if}
 
-	<header class="board-toolbar">
-		<div class="board-identity">
+	<header class="app-bar">
+		<span class="brand">
+			<svg class="brand-mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
+				<rect x="1" y="1" width="10.5" height="18" rx="2.5" fill="currentColor" />
+				<rect x="13" y="1" width="6" height="9.5" rx="2" fill="currentColor" opacity="0.6" />
+				<rect x="13" y="12" width="6" height="7" rx="2" fill="currentColor" opacity="0.35" />
+			</svg>
 			<span class="wordmark">Parsell</span>
-			<h1 class="board-title">{board.title}</h1>
-			<span class="board-capacity" class:at-capacity={board.isFull}>{capacityText}</span>
-		</div>
-		<div class="board-controls">
-			<fieldset class="view-switch">
-				<legend class="visually-hidden">View</legend>
-				{#each [{ view: 'by_sector', label: 'By sector' }, { view: 'equal', label: 'Equal' }] as option (option.view)}
-					<label class:selected={board.view === option.view}>
-						<input
-							type="radio"
-							name="board-view"
-							value={option.view}
-							checked={board.view === option.view}
-							onchange={() => chooseView(option.view as BoardView)}
-						/>
-						{option.label}
-					</label>
-				{/each}
-			</fieldset>
-			<button
-				bind:this={addButtonElement}
-				type="button"
-				class="add-button"
-				aria-haspopup="dialog"
-				onclick={() => (isAddDialogOpen = true)}
-			>
-				<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-					<path
-						d="M8 3v10M3 8h10"
-						stroke="currentColor"
-						stroke-width="1.8"
-						stroke-linecap="round"
-					/>
-				</svg>
-				Add a stock
-			</button>
-		</div>
+		</span>
+		<button
+			bind:this={addButtonElement}
+			type="button"
+			class="add-button"
+			aria-haspopup="dialog"
+			aria-keyshortcuts="Control+K Meta+K"
+			onclick={openAddPalette}
+		>
+			<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
+				<circle cx="7" cy="7" r="4.75" fill="none" stroke="currentColor" stroke-width="1.6" />
+				<path
+					d="M10.5 10.5 14 14"
+					stroke="currentColor"
+					stroke-width="1.6"
+					stroke-linecap="round"
+				/>
+			</svg>
+			<span class="add-button-label">Add a stock</span>
+			<kbd class="shortcut-key" aria-hidden="true">{paletteShortcutHint}</kbd>
+		</button>
 	</header>
+
+	<section class="board-heading" aria-labelledby="board-title">
+		<div class="board-heading-text">
+			<h1 class="board-title" id="board-title">{board.title}</h1>
+			{#if marketSessions.length > 0}
+				<p class="market-sessions">
+					{#each marketSessions as item (item.session)}
+						<span class="market-session session-{item.session}">
+							<span class="session-dot" aria-hidden="true"></span>
+							{item.exchangeNames.join(', ')}: {describeSession(item.session).toLowerCase()}
+						</span>
+					{/each}
+				</p>
+			{/if}
+		</div>
+		<div class="board-heading-meta">
+			<span class="board-capacity" class:at-capacity={board.isFull}>{capacityText}</span>
+			<span class="saved-note">
+				{#if board.persistenceWorks}
+					Changes are saved in this browser only.
+				{:else}
+					This browser is not saving changes; they last until you close the page.
+				{/if}
+			</span>
+			{#if !board.followsExampleBoard}
+				<button type="button" class="text-button" onclick={() => void board.resetToExampleBoard()}>
+					Reset to the example board
+				</button>
+			{/if}
+		</div>
+	</section>
 
 	{#if connectionState === 'reconnecting'}
 		<p class="connection-notice" role="status">
@@ -501,7 +570,7 @@ the stock back.
 					>
 						{notice.action.label}
 						{#if notice.action.undoesRemoval}
-							<span class="shortcut-hint" aria-hidden="true">{undoShortcutHint}</span>
+							<kbd class="shortcut-hint" aria-hidden="true">{undoShortcutHint}</kbd>
 						{/if}
 					</button>
 				{/if}
@@ -511,90 +580,112 @@ the stock back.
 					aria-label="Dismiss"
 					onclick={() => dismissNotice(notice.id)}
 				>
-					×
+					<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+						<path
+							d="M4.5 4.5l7 7M11.5 4.5l-7 7"
+							stroke="currentColor"
+							stroke-width="1.6"
+							stroke-linecap="round"
+						/>
+					</svg>
 				</button>
 			</p>
 		{/each}
 	</div>
 
-	<main
-		class="board-area"
-		bind:this={boardAreaElement}
-		bind:clientWidth={boardAreaWidth}
-		bind:clientHeight={boardAreaHeight}
-	>
-		{#if board.loadState === 'failed'}
-			<div class="board-message">
-				<p>The board could not be loaded. Check that the Parsell server is running.</p>
-				<button type="button" onclick={() => void loadBoard()}>Try again</button>
-			</div>
-		{:else if board.loadState === 'loading' && board.profiles.length === 0}
-			<p class="board-message" role="status">Loading the board</p>
-		{:else if board.profiles.length === 0}
-			<div class="board-message">
-				<p>Your board is empty. Use "Add a stock" to start one.</p>
-				<button type="button" onclick={() => void board.resetToExampleBoard()}>
-					Restore the example board
-				</button>
-			</div>
-		{:else if board.view === 'by_sector'}
-			<SectorTreemap
-				profiles={board.profiles}
-				width={boardAreaWidth}
-				height={boardAreaHeight}
-				{quoteStore}
-				{clock}
-				paletteName={preferences.paletteName}
-				{interactions}
-				{animateLayout}
-				{animateTileEntry}
-				{boardLabel}
-			/>
-		{:else}
-			<EqualTileGrid
-				profiles={board.profiles}
-				width={boardAreaWidth}
-				height={boardAreaHeight}
-				{quoteStore}
-				{clock}
-				paletteName={preferences.paletteName}
-				{interactions}
-				{animateLayout}
-				{animateTileEntry}
-				{boardLabel}
-			/>
-		{/if}
-	</main>
-
-	<footer class="board-footer">
-		<div class="legend-row">
-			<label class="palette-setting">
-				<span>Colors</span>
-				<select
-					value={preferences.paletteName}
-					onchange={(event) =>
-						preferences.choosePalette(event.currentTarget.value as ChangeColorPaletteName)}
+	<main class="board-card">
+		<div class="board-card-header">
+			<p class="board-description">
+				{board.view === 'by_sector'
+					? 'Grouped by sector, sized by market cap, colored by change'
+					: 'Equal tiles in the order you added them, colored by change'}
+			</p>
+			<div class="board-controls">
+				<button
+					type="button"
+					class="palette-switch"
+					role="switch"
+					aria-checked={preferences.paletteName === 'blue_orange'}
+					onclick={() =>
+						preferences.choosePalette(
+							preferences.paletteName === 'blue_orange' ? 'red_green' : 'blue_orange'
+						)}
 				>
-					{#each Object.entries(CHANGE_COLOR_PALETTES) as [paletteName, palette] (paletteName)}
-						<option value={paletteName}>{palette.label}</option>
-					{/each}
-				</select>
-			</label>
-			<BoardLegend paletteName={preferences.paletteName} {marketSessions} />
-		</div>
-		<p class="saved-note">
-			{#if board.persistenceWorks}
-				Changes are saved in this browser only.
-			{:else}
-				This browser is not saving changes; they last until you close the page.
-			{/if}
-			{#if !board.followsExampleBoard}
-				<button type="button" class="text-button" onclick={() => void board.resetToExampleBoard()}>
-					Reset to the example board
+					<span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+					Color-blind safe
 				</button>
+				<fieldset class="view-switch" class:second-selected={board.view === 'equal'}>
+					<legend class="visually-hidden">View</legend>
+					<span class="view-switch-indicator" aria-hidden="true"></span>
+					{#each [{ view: 'by_sector', label: 'By sector' }, { view: 'equal', label: 'Equal' }] as option (option.view)}
+						<label class:selected={board.view === option.view}>
+							<input
+								type="radio"
+								name="board-view"
+								value={option.view}
+								checked={board.view === option.view}
+								onchange={() => chooseView(option.view as BoardView)}
+							/>
+							{option.label}
+						</label>
+					{/each}
+				</fieldset>
+			</div>
+		</div>
+
+		<div
+			class="board-area"
+			bind:this={boardAreaElement}
+			bind:clientWidth={boardAreaWidth}
+			bind:clientHeight={boardAreaHeight}
+		>
+			{#if board.loadState === 'failed'}
+				<div class="board-message">
+					<p>The board could not be loaded. Check that the Parsell server is running.</p>
+					<button type="button" onclick={() => void loadBoard()}>Try again</button>
+				</div>
+			{:else if board.loadState === 'loading' && board.profiles.length === 0}
+				<p class="board-message" role="status">Loading the board</p>
+			{:else if board.profiles.length === 0}
+				<div class="board-message">
+					<p>Your board is empty. Use "Add a stock" to start one.</p>
+					<button type="button" onclick={() => void board.resetToExampleBoard()}>
+						Restore the example board
+					</button>
+				</div>
+			{:else if board.view === 'by_sector'}
+				<SectorTreemap
+					profiles={board.profiles}
+					width={boardAreaWidth}
+					height={boardAreaHeight}
+					{quoteStore}
+					{clock}
+					paletteName={preferences.paletteName}
+					{interactions}
+					{animateLayout}
+					{animateTileEntry}
+					{boardLabel}
+				/>
+			{:else}
+				<EqualTileGrid
+					profiles={board.profiles}
+					width={boardAreaWidth}
+					height={boardAreaHeight}
+					{quoteStore}
+					{clock}
+					paletteName={preferences.paletteName}
+					{interactions}
+					{animateLayout}
+					{animateTileEntry}
+					{boardLabel}
+				/>
 			{/if}
-		</p>
-	</footer>
+		</div>
+
+		<footer class="board-card-footer">
+			<BoardLegend paletteName={preferences.paletteName} />
+		</footer>
+	</main>
 </div>
 
 {#if describedProfile}
@@ -605,6 +696,7 @@ the stock back.
 			{clock}
 			sizeEstimated={board.view === 'by_sector' &&
 				(areaWeights.get(describedProfile.instrument_id)?.sizeEstimated ?? false)}
+			paletteName={preferences.paletteName}
 		/>
 	</FloatingPanel>
 {/if}
@@ -616,6 +708,7 @@ the stock back.
 		{clock}
 		sizeEstimated={board.view === 'by_sector' &&
 			(areaWeights.get(menuProfile.instrument_id)?.sizeEstimated ?? false)}
+		paletteName={preferences.paletteName}
 		anchor={menuAnchor}
 		onRemove={() => removeInstrument(menuProfile.instrument_id)}
 		onClose={closeTileMenu}
@@ -626,7 +719,7 @@ the stock back.
 	open={isAddDialogOpen}
 	searchInstruments={services.searchInstruments}
 	onChoose={addInstrumentFromSearch}
-	onClose={() => (isAddDialogOpen = false)}
+	onClose={closeAddPalette}
 	boardInstrumentIds={board.instrumentIds}
 	isBoardFull={board.isFull}
 	instrumentLimit={board.instrumentLimit}
@@ -637,96 +730,318 @@ the stock back.
 		display: flex;
 		flex-direction: column;
 		height: 100dvh;
-		padding: 0.75rem 1rem 0.75rem;
-		box-sizing: border-box;
-		gap: 0.6rem;
+		max-width: 1800px;
+		margin: 0 auto;
+		padding: 0.75rem 1.5rem 1.25rem;
+		gap: 0.875rem;
 	}
 
-	.sample-data-notice,
-	.connection-notice {
+	.sample-data-notice {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
 		margin: 0;
-		padding: 0.45rem 0.75rem;
-		border-radius: 8px;
+		padding: 0.4rem 0.75rem;
+		border: 1px solid var(--sample-notice-border-color);
+		border-radius: var(--radius-medium);
+		background: var(--sample-notice-background-color);
+		color: var(--sample-notice-text-color);
 		font-size: 0.8125rem;
 		line-height: 1.4;
 	}
 
-	.sample-data-notice {
-		border: 1px solid var(--sample-notice-border-color);
-		background: var(--sample-notice-background-color);
-		color: var(--text-color);
+	.sample-data-notice svg {
+		flex: none;
+	}
+
+	.sample-data-notice strong {
+		font-weight: 600;
 	}
 
 	.connection-notice {
+		margin: 0;
+		padding: 0.45rem 0.75rem;
 		border: 1px dashed var(--text-muted-color);
+		border-radius: var(--radius-medium);
+		color: var(--text-color);
+		font-size: 0.8125rem;
+	}
+
+	/* App bar: the brand on the left, the one add-stock command on the right. */
+	.app-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 1rem;
+		min-height: 2.75rem;
+	}
+
+	.brand {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.6rem;
 		color: var(--text-color);
 	}
 
-	.board-toolbar {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.6rem 1rem;
-	}
-
-	.board-identity {
-		display: flex;
-		align-items: baseline;
-		flex-wrap: wrap;
-		gap: 0.25rem 0.75rem;
-		min-width: 0;
-	}
-
 	.wordmark {
-		font-weight: 700;
 		font-size: 1.0625rem;
-		letter-spacing: -0.01em;
+		font-weight: 650;
+		letter-spacing: -0.02em;
+	}
+
+	/* Looks like a search field, because it opens one: the palette. */
+	.add-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.55rem;
+		width: min(20rem, 100%);
+		height: 2.375rem;
+		padding: 0 0.4rem 0 0.75rem;
+		border: 1px solid var(--control-border-color);
+		border-radius: var(--radius-medium);
+		background: var(--control-background-color);
+		color: var(--text-muted-color);
+		font: inherit;
+		font-size: 0.875rem;
+		cursor: pointer;
+		box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+		transition:
+			border-color var(--duration-quick) var(--ease-out),
+			background-color var(--duration-quick) var(--ease-out),
+			color var(--duration-quick) var(--ease-out);
+	}
+
+	.add-button:hover {
+		border-color: #3d424a;
+		background: var(--control-hover-background-color);
+		color: var(--text-color);
+	}
+
+	.add-button-label {
+		flex: 1;
+		text-align: left;
+	}
+
+	.shortcut-key {
+		padding: 0.15rem 0.4rem;
+		border: 1px solid var(--panel-border-color);
+		border-radius: var(--radius-small);
+		background: var(--card-background-color);
+		color: var(--text-muted-color);
+		font-size: 0.75rem;
+		font-weight: 500;
+		line-height: 1.2;
+	}
+
+	/* The board's heading: its name and which markets are open, then capacity and saving. */
+	.board-heading {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: 0.5rem 1.5rem;
 	}
 
 	.board-title {
 		margin: 0;
-		font-size: 1rem;
-		font-weight: 500;
-		color: var(--text-color);
+		font-size: 1.625rem;
+		font-weight: 650;
+		letter-spacing: -0.025em;
+		line-height: 1.15;
 	}
 
-	.board-capacity {
+	.market-sessions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.25rem 1.25rem;
+		margin: 0.45rem 0 0;
 		font-size: 0.8125rem;
 		color: var(--text-muted-color);
 	}
 
-	.board-capacity.at-capacity {
+	.market-session {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+	}
+
+	/* The dot repeats what the words say (open, extended hours, closed); it is not the cue. */
+	.session-dot {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: var(--session-extended-color);
+	}
+
+	.session-regular .session-dot {
+		background: var(--session-open-color);
+		box-shadow: 0 0 0 3px rgb(76 195 138 / 0.18);
+	}
+
+	.session-closed .session-dot {
+		background: transparent;
+		box-shadow: inset 0 0 0 1.5px var(--session-closed-color);
+	}
+
+	.board-heading-meta {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 0.15rem;
+		text-align: right;
+	}
+
+	.board-capacity {
+		font-size: 0.875rem;
+		font-weight: 550;
 		color: var(--text-color);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.board-capacity.at-capacity {
+		color: var(--sample-notice-text-color);
+	}
+
+	.saved-note {
+		font-size: 0.75rem;
+		color: var(--text-subtle-color);
+	}
+
+	/* The board card (R03-led direction): the treemap with its own header and legend. */
+	.board-card {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		flex: 1;
+		min-height: 0;
+		padding: 0.75rem 1rem 0.875rem;
+		border: 1px solid var(--hairline-color);
+		border-radius: var(--radius-large);
+		background: var(--card-background-color);
+		box-shadow: var(--shadow-card);
+	}
+
+	.board-card-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem 1rem;
+		padding-bottom: 0.75rem;
+	}
+
+	.board-description {
+		margin: 0;
+		font-size: 0.8125rem;
+		color: var(--text-muted-color);
 	}
 
 	.board-controls {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.5rem 0.75rem;
+		gap: 0.5rem 1rem;
 	}
 
-	.view-switch {
+	.palette-switch {
 		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.3rem 0.4rem;
+		border: 0;
+		border-radius: var(--radius-small);
+		background: transparent;
+		color: var(--text-muted-color);
+		font: inherit;
+		font-size: 0.8125rem;
+		cursor: pointer;
+		transition: color var(--duration-quick) var(--ease-out);
+	}
+
+	.palette-switch:hover,
+	.palette-switch[aria-checked='true'] {
+		color: var(--text-color);
+	}
+
+	.switch-track {
+		position: relative;
+		width: 1.75rem;
+		height: 1rem;
+		border-radius: 999px;
+		background: var(--control-selected-background-color);
+		box-shadow: inset 0 0 0 1px #3d424a;
+		transition: background-color var(--duration-medium) var(--ease-out);
+	}
+
+	.switch-thumb {
+		position: absolute;
+		top: 2px;
+		left: 2px;
+		width: 12px;
+		height: 12px;
+		border-radius: 50%;
+		background: var(--text-muted-color);
+		transition:
+			translate var(--duration-medium) var(--ease-out),
+			background-color var(--duration-medium) var(--ease-out);
+	}
+
+	.palette-switch[aria-checked='true'] .switch-track {
+		background: var(--focus-ring-color);
+		box-shadow: none;
+	}
+
+	.palette-switch[aria-checked='true'] .switch-thumb {
+		translate: 12px 0;
+		background: var(--page-background-color);
+	}
+
+	/* Segmented control; the indicator glides to the chosen view (cheap: transform only). */
+	.view-switch {
+		position: relative;
+		display: grid;
+		grid-template-columns: 1fr 1fr;
 		margin: 0;
-		padding: 2px;
-		border: 1px solid var(--control-border-color);
-		border-radius: 8px;
-		background: var(--control-background-color);
+		padding: 3px;
+		border: 1px solid var(--hairline-color);
+		border-radius: var(--radius-medium);
+		background: var(--page-background-color);
+	}
+
+	.view-switch-indicator {
+		position: absolute;
+		top: 3px;
+		bottom: 3px;
+		left: 3px;
+		width: calc(50% - 3px);
+		border-radius: 7px;
+		background: var(--control-selected-background-color);
+		box-shadow:
+			inset 0 1px 0 rgb(255 255 255 / 0.06),
+			0 1px 2px rgb(0 0 0 / 0.4);
+		transition: translate var(--duration-medium) var(--ease-out);
+	}
+
+	.view-switch.second-selected .view-switch-indicator {
+		translate: 100% 0;
 	}
 
 	.view-switch label {
 		position: relative;
-		padding: 0.3rem 0.7rem;
-		border-radius: 6px;
+		z-index: 1;
+		padding: 0.3rem 0.9rem;
+		border-radius: 7px;
 		font-size: 0.8125rem;
+		font-weight: 500;
+		text-align: center;
+		white-space: nowrap;
 		cursor: pointer;
 		color: var(--text-muted-color);
+		transition: color var(--duration-quick) var(--ease-out);
 	}
 
-	.view-switch label.selected {
-		background: var(--control-selected-background-color);
+	.view-switch label.selected,
+	.view-switch label:hover {
 		color: var(--text-color);
 	}
 
@@ -741,53 +1056,18 @@ the stock back.
 		outline-offset: 1px;
 	}
 
-	.legend-row {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.4rem 1rem;
-	}
-
-	.palette-setting {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		font-size: 0.75rem;
-		color: var(--text-muted-color);
-	}
-
-	select,
 	.board-message button {
-		padding: 0.3rem 0.5rem;
+		padding: 0.4rem 0.75rem;
 		border: 1px solid var(--control-border-color);
-		border-radius: 6px;
+		border-radius: var(--radius-small);
 		background: var(--control-background-color);
 		color: var(--text-color);
 		font: inherit;
 		font-size: 0.8125rem;
-	}
-
-	.add-button {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.4rem 0.85rem;
-		border: 1px solid var(--accent-border-color);
-		border-radius: 8px;
-		background: var(--accent-background-color);
-		color: var(--accent-text-color);
-		font: inherit;
-		font-size: 0.875rem;
-		font-weight: 600;
 		cursor: pointer;
 	}
 
-	.add-button:hover {
-		background: var(--accent-hover-background-color);
-	}
-
-	button:focus-visible,
-	select:focus-visible {
+	button:focus-visible {
 		outline: 2px solid var(--focus-ring-color);
 		outline-offset: 2px;
 	}
@@ -806,10 +1086,11 @@ the stock back.
 		align-items: center;
 		gap: 0.75rem;
 		margin: 0;
-		padding: 0.4rem 0.5rem 0.4rem 0.75rem;
+		padding: 0.4rem 0.4rem 0.4rem 0.85rem;
 		border: 1px solid var(--panel-border-color);
-		border-radius: 8px;
-		background: var(--panel-background-color);
+		border-radius: var(--radius-medium);
+		background: var(--raised-background-color);
+		box-shadow: var(--shadow-card);
 		font-size: 0.8125rem;
 	}
 
@@ -820,13 +1101,26 @@ the stock back.
 	.notice-action,
 	.notice-dismiss,
 	.text-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4em;
 		border: 0;
 		background: transparent;
 		color: var(--link-color);
 		font: inherit;
 		cursor: pointer;
-		padding: 0.15rem 0.35rem;
-		border-radius: 4px;
+		padding: 0.25rem 0.45rem;
+		border-radius: var(--radius-small);
+	}
+
+	.notice-action:hover,
+	.notice-dismiss:hover {
+		background: var(--control-hover-background-color);
+	}
+
+	.text-button {
+		padding: 0;
+		font-size: 0.75rem;
 	}
 
 	.notice-action {
@@ -834,15 +1128,12 @@ the stock back.
 	}
 
 	.shortcut-hint {
-		margin-left: 0.3em;
 		font-weight: 400;
 		color: var(--text-muted-color);
 	}
 
 	.notice-dismiss {
 		color: var(--text-muted-color);
-		font-size: 1rem;
-		line-height: 1;
 	}
 
 	.board-area {
@@ -867,29 +1158,59 @@ the stock back.
 		margin: 0;
 	}
 
-	.board-footer {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.4rem 1rem;
+	.board-card-footer {
+		padding-top: 0.75rem;
 	}
 
-	.saved-note {
-		margin: 0;
-		font-size: 0.75rem;
-		color: var(--text-muted-color);
+	@media (prefers-reduced-motion: reduce) {
+		.view-switch-indicator,
+		.switch-thumb,
+		.switch-track {
+			transition: none;
+		}
 	}
 
+	/* Phones: the page scrolls; the board keeps a tall, fixed share of the screen. */
 	@media (max-width: 640px) {
 		.guest-board-screen {
-			padding: 0.5rem;
-			gap: 0.5rem;
+			height: auto;
+			min-height: 100dvh;
+			padding: 0.5rem 0.75rem 1rem;
+			gap: 0.75rem;
+		}
+
+		.add-button {
+			width: auto;
+			padding-right: 0.75rem;
+		}
+
+		.shortcut-key {
+			display: none;
+		}
+
+		.board-title {
+			font-size: 1.375rem;
+		}
+
+		.board-heading-meta {
+			align-items: flex-start;
+			text-align: left;
+		}
+
+		.board-card {
+			flex: none;
+			padding: 0.625rem 0.625rem 0.75rem;
+			border-radius: 14px;
 		}
 
 		.board-controls {
 			width: 100%;
 			justify-content: space-between;
+		}
+
+		.board-area {
+			flex: none;
+			height: 64dvh;
 		}
 	}
 </style>

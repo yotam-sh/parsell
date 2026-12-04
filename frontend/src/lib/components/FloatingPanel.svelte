@@ -64,11 +64,25 @@ measured after render, so the panel never covers the point it belongs to and nev
 		top: 0;
 		z-index: 20;
 		max-width: min(22rem, calc(100vw - 16px));
-		padding: 0.75rem 0.875rem;
+		padding: 0.8rem 0.95rem 0.85rem;
 		border: 1px solid var(--panel-border-color);
-		border-radius: 8px;
-		background: var(--panel-background-color);
+		border-radius: 12px;
+		background: var(--raised-background-color);
 		color: var(--text-color);
-		box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+		box-shadow: var(--shadow-raised);
+		/* Appears quickly where it is needed; it follows the pointer without animating. */
+		animation: panel-appears var(--duration-quick) var(--ease-out);
+	}
+
+	@keyframes panel-appears {
+		from {
+			opacity: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.floating-panel {
+			animation: none;
+		}
 	}
 </style>

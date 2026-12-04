@@ -17,10 +17,10 @@
 export const TILE_TEXT_PADDING_PX = 4;
 /** Smallest ticker worth showing; below this a tile shows no text. */
 export const MINIMUM_TICKER_FONT_PX = 11;
-export const MAXIMUM_TICKER_FONT_PX = 34;
+export const MAXIMUM_TICKER_FONT_PX = 28;
 /** Change, status, price and name text. 10 px is the floor for legible digits. */
 export const MINIMUM_DETAIL_FONT_PX = 10;
-export const MAXIMUM_DETAIL_FONT_PX = 20;
+export const MAXIMUM_DETAIL_FONT_PX = 16;
 
 /** Average advance of one character, as a fraction of the font size. */
 const TICKER_CHARACTER_WIDTH_EM = 0.68; // bold capitals

@@ -9,7 +9,10 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 -->
 <script lang="ts">
 	import type { InstrumentProfile } from '#lib/api/types.ts';
-	import type { ChangeColorPaletteName } from '#lib/color/changeColorScale.ts';
+	import {
+		resolveChangeTextHex,
+		type ChangeColorPaletteName
+	} from '#lib/color/changeColorScale.ts';
 	import type { InstrumentQuoteStore } from '#lib/live/instrumentQuoteStore.svelte.ts';
 	import type { PriceClock } from '#lib/live/priceClock.svelte.ts';
 	import { tileEnterTransition, tileExitTransition } from '#lib/motion/boardMotion.ts';
@@ -52,15 +55,16 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 	}: Props = $props();
 
 	/** Header strip height; groups too small for it get none (the tooltip names the sector). */
-	const GROUP_HEADER_HEIGHT_PX = 20;
+	const GROUP_HEADER_HEIGHT_PX = 24;
 
 	const layout = $derived(
 		layoutTreemapTiles(profiles, {
 			width,
 			height,
 			groupHeaderHeight: GROUP_HEADER_HEIGHT_PX,
-			groupGap: 4,
-			tileGap: 2,
+			// Sectors sit apart more than tiles do, so the groups read before the tiles.
+			groupGap: 8,
+			tileGap: 3,
 			minimumHeaderGroupWidth: 64
 		})
 	);
@@ -95,6 +99,10 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 			{@const summary = summarizeGroup(group)}
 			{@const changeText =
 				summary.changePercent === null ? '' : formatChangePercent(summary.changePercent)}
+			{@const changeTextColor =
+				summary.changePercent === null
+					? undefined
+					: resolveChangeTextHex(Number(summary.changePercent.toFixed(2)), paletteName)}
 			<div
 				class="sector-header"
 				title={GROUP_CHANGE_EXPLANATION}
@@ -109,6 +117,7 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 						type="button"
 						class="sector-change mixed-markets-button"
 						popovertarget={noteId}
+						style:color={changeTextColor}
 						style:anchor-name="--{noteId}"
 					>
 						{changeText}*<span class="visually-hidden">, mixes open and closed markets</span>
@@ -118,7 +127,7 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 						{MIXED_MARKETS_EXPLANATION}
 					</div>
 				{:else}
-					<span class="sector-change">{changeText}</span>
+					<span class="sector-change" style:color={changeTextColor}>{changeText}</span>
 				{/if}
 			</div>
 		{/if}
@@ -161,13 +170,14 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 		top: 0;
 	}
 
+	/* Sector headers: the name, then the sector's own change in its side's text hue. */
 	.sector-header {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
+		justify-content: flex-start;
 		gap: 0.5rem;
-		padding: 0 4px;
-		font-size: 0.75rem;
+		padding: 0 2px 3px;
+		font-size: 0.8125rem;
 		line-height: 1;
 		color: var(--text-color);
 		white-space: nowrap;
@@ -178,11 +188,13 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 		overflow: hidden;
 		text-overflow: ellipsis;
 		font-weight: 600;
+		letter-spacing: -0.005em;
 	}
 
 	.sector-change {
 		flex: none;
 		color: var(--text-muted-color);
+		font-weight: 500;
 		font-variant-numeric: tabular-nums;
 	}
 
@@ -199,8 +211,8 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 	}
 
 	.mixed-markets-button:hover {
-		color: var(--text-color);
 		text-decoration: underline dotted;
+		text-underline-offset: 0.2em;
 	}
 
 	.mixed-markets-button:focus-visible {
@@ -210,10 +222,11 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 
 	.sector-note {
 		max-width: 18rem;
-		padding: 0.5rem 0.65rem;
+		padding: 0.6rem 0.75rem;
 		border: 1px solid var(--panel-border-color);
-		border-radius: 8px;
-		background: var(--panel-background-color);
+		border-radius: var(--radius-medium);
+		background: var(--raised-background-color);
+		box-shadow: var(--shadow-raised);
 		color: var(--text-color);
 		font-size: 0.8125rem;
 		line-height: 1.4;

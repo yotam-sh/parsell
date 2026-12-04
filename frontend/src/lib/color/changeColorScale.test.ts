@@ -9,10 +9,16 @@ import {
 	isOffHoursSession,
 	LIGHT_TEXT_COLOR,
 	MINIMUM_TEXT_CONTRAST_RATIO,
+	BOARD_BACKGROUND_COLOR,
+	NEUTRAL_CHANGE_TEXT_HEX,
 	pickReadableTextColor,
+	RAISED_SURFACE_COLOR,
+	resolveChangeTextHex,
+	resolvePriceFlashHex,
 	resolveTileColors,
 	type ChangeColorPaletteName
 } from './changeColorScale';
+import { measureHexContrastRatio } from '#lib/testing/measureHexContrast.ts';
 import { formatOklchAsHex, mapOklchIntoSrgbGamut, measureContrastRatio } from './oklchColor';
 
 const PALETTE_NAMES = Object.keys(CHANGE_COLOR_PALETTES) as ChangeColorPaletteName[];
@@ -148,5 +154,46 @@ describe('text contrast', () => {
 		expect(resolveTileColors(1.234, 'regular', 'red_green')).toBe(
 			resolveTileColors(1.2301, 'regular', 'red_green')
 		);
+	});
+});
+
+describe('change text on surfaces', () => {
+	const SURFACES = [BOARD_BACKGROUND_COLOR, RAISED_SURFACE_COLOR].map(formatOklchAsHex);
+
+	it('reaches 4.5:1 on the card and raised surfaces for gains, losses and zero, both palettes', () => {
+		for (const paletteName of PALETTE_NAMES) {
+			for (const changePercent of [-4, -0.01, 0, 0.01, 4]) {
+				for (const surfaceHex of SURFACES) {
+					const textHex = resolveChangeTextHex(changePercent, paletteName);
+					expect(
+						measureHexContrastRatio(textHex, surfaceHex),
+						`${paletteName} ${changePercent}% on ${surfaceHex}`
+					).toBeGreaterThanOrEqual(MINIMUM_TEXT_CONTRAST_RATIO);
+				}
+			}
+		}
+	});
+
+	it('uses the side hue by sign and the neutral text color at zero', () => {
+		expect(resolveChangeTextHex(0, 'red_green')).toBe(NEUTRAL_CHANGE_TEXT_HEX);
+		expect(resolveChangeTextHex(0.5, 'red_green')).not.toBe(
+			resolveChangeTextHex(-0.5, 'red_green')
+		);
+		expect(resolveChangeTextHex(0.5, 'red_green')).toBe(resolveChangeTextHex(3, 'red_green'));
+	});
+
+	it('flashes a price move in a light step of the side hue, distinct up and down', () => {
+		for (const paletteName of PALETTE_NAMES) {
+			const up = resolvePriceFlashHex('up', paletteName);
+			const down = resolvePriceFlashHex('down', paletteName);
+			expect(up).not.toBe(down);
+			// Visible as a ring against the strongest fill of its own side (non-text 3:1).
+			expect(
+				measureHexContrastRatio(up, resolveTileColors(3, 'regular', paletteName).fillHex)
+			).toBeGreaterThanOrEqual(3);
+			expect(
+				measureHexContrastRatio(down, resolveTileColors(-3, 'regular', paletteName).fillHex)
+			).toBeGreaterThanOrEqual(3);
+		}
 	});
 });

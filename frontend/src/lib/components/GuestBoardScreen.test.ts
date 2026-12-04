@@ -107,6 +107,67 @@ describe('GuestBoardScreen', () => {
 		expect((document.querySelector('dialog') as HTMLDialogElement).open).toBe(false);
 	});
 
+	it("names each market's session in the board heading once quotes arrive", async () => {
+		const fake = createFakeDependencies();
+		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+		await screen.findByRole('heading', { name: 'Example board' });
+		fake.sendFromServer({
+			type: 'snapshot',
+			quotes: [
+				buildQuote({ instrument_id: 'XNAS:AAPL', session: 'post_market' }),
+				buildQuote({ instrument_id: 'XTAE:TEVA', session: 'post_market' })
+			],
+			unknown_instrument_ids: []
+		});
+		const heading = screen.getByRole('region', { name: 'Example board' });
+		await waitFor(() => expect(heading.textContent).toMatch(/: after hours/));
+	});
+
+	it('opens the add-stock palette with Control+K or Command+K anywhere, and closes it again', async () => {
+		const fake = createFakeDependencies();
+		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+		await screen.findByRole('heading', { name: 'Example board' });
+		const palette = document.querySelector('dialog') as HTMLDialogElement;
+		expect(
+			screen.getByRole('button', { name: 'Add a stock' }).getAttribute('aria-keyshortcuts')
+		).toBe('Control+K Meta+K');
+
+		await fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+		expect(palette.open).toBe(true);
+		const searchField = screen.getByRole('combobox', { name: 'Ticker or company name' });
+		expect(document.activeElement).toBe(searchField);
+
+		// The same shortcut closes it, even from the search field.
+		await fireEvent.keyDown(searchField, { key: 'k', ctrlKey: true });
+		expect(palette.open).toBe(false);
+
+		await fireEvent.keyDown(document.body, { key: 'K', metaKey: true });
+		expect(palette.open).toBe(true);
+	});
+
+	it('leaves Control+Shift+K and Control+Alt+K to the browser', async () => {
+		const fake = createFakeDependencies();
+		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+		await screen.findByRole('heading', { name: 'Example board' });
+		await fireEvent.keyDown(document.body, { key: 'K', ctrlKey: true, shiftKey: true });
+		await fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true, altKey: true });
+		expect((document.querySelector('dialog') as HTMLDialogElement).open).toBe(false);
+	});
+
+	it('returns focus to the Add a stock button when the palette closes without adding', async () => {
+		const fake = createFakeDependencies();
+		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+		await screen.findByRole('heading', { name: 'Example board' });
+		const addButton = screen.getByRole('button', { name: 'Add a stock' });
+		addButton.focus();
+		await fireEvent.click(addButton);
+		expect(document.activeElement).toBe(
+			screen.getByRole('combobox', { name: 'Ticker or company name' })
+		);
+		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		await waitFor(() => expect(document.activeElement).toBe(addButton));
+	});
+
 	it('tells a guest at the 25-stock limit why nothing more can be added', async () => {
 		const catalogue = Array.from({ length: 25 }, (_, index) =>
 			buildProfile({ instrument_id: `XNAS:S${index}` })
@@ -238,6 +299,23 @@ describe('GuestBoardScreen', () => {
 			await fireEvent.keyDown(tevaTile, { key: 'Backspace' });
 			await fireEvent.click(await screen.findByRole('button', { name: /^Undo/ }));
 			expect(fake.savedBoard()?.instrumentIds).toEqual(['XNAS:AAPL', 'XTAE:TEVA']);
+		});
+
+		it('opens the palette with Control+K on a tile and returns focus to that tile on Escape', async () => {
+			vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+			vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+			const fake = createFakeDependencies({ savedInstrumentIds: ['XNAS:AAPL', 'XTAE:TEVA'] });
+			render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+			const appleTile = await screen.findByRole('button', { name: /^AAPL,/ });
+			appleTile.focus();
+
+			await fireEvent.keyDown(appleTile, { key: 'k', ctrlKey: true });
+			const searchField = screen.getByRole('combobox', { name: 'Ticker or company name' });
+			expect(document.activeElement).toBe(searchField);
+
+			await fireEvent.keyDown(searchField, { key: 'Escape' });
+			expect((document.querySelector('dialog') as HTMLDialogElement).open).toBe(false);
+			await waitFor(() => expect(document.activeElement).toBe(appleTile));
 		});
 
 		it('leaves Control+Z alone in the search field', async () => {
