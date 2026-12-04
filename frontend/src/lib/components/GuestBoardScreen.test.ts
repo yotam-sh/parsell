@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { InstrumentProfile, LiveServerMessage } from '#lib/api/types.ts';
-import type {
-	GuestBoardScreenDependencies,
-	LiveQuoteStreamHandlers
+import type { HealthStatus, InstrumentProfile, LiveServerMessage } from '#lib/api/types.ts';
+import {
+	APPLY_LIVE_MESSAGE_MEASURE,
+	type GuestBoardScreenDependencies,
+	type LiveQuoteStreamHandlers
 } from '#lib/board/guestBoardScreenDependencies.ts';
 import { GUEST_BOARD_STORAGE_KEY, parseSavedGuestBoard } from '#lib/board/guestBoardRules.ts';
 import { buildProfile, buildQuote, matchOf } from '#lib/testing/fixtures.ts';
@@ -17,7 +18,11 @@ const nvidia = buildProfile({ instrument_id: 'XNAS:NVDA', name: 'NVIDIA Corporat
 
 /** The screen wired to fakes: an in-memory API, storage and live stream. */
 function createFakeDependencies(
-	options: { savedInstrumentIds?: string[]; catalogue?: InstrumentProfile[] } = {}
+	options: {
+		savedInstrumentIds?: string[];
+		catalogue?: InstrumentProfile[];
+		fetchHealthStatus?: () => Promise<HealthStatus>;
+	} = {}
 ) {
 	const storedValues = new Map<string, string>();
 	if (options.savedInstrumentIds) {
@@ -30,8 +35,11 @@ function createFakeDependencies(
 	const watchedLists: string[][] = [];
 	let liveHandlers: LiveQuoteStreamHandlers | null = null;
 	const dependencies: GuestBoardScreenDependencies = {
-		fetchHealthStatus: () =>
-			Promise.resolve({ status: 'ok', version: 'test', data_mode: 'fixtures' }),
+		fetchHealthStatus: vi.fn(
+			options.fetchHealthStatus ??
+				(() =>
+					Promise.resolve<HealthStatus>({ status: 'ok', version: 'test', data_mode: 'fixtures' }))
+		),
 		fetchExampleBoard: () =>
 			Promise.resolve({ title: 'Example board', view: 'by_sector', instruments: exampleProfiles }),
 		fetchInstrumentProfiles: vi.fn((instrumentIds: readonly string[]) =>
@@ -59,7 +67,9 @@ function createFakeDependencies(
 		dependencies,
 		watchedLists,
 		savedBoard: () => parseSavedGuestBoard(storedValues.get(GUEST_BOARD_STORAGE_KEY) ?? null),
-		sendFromServer: (message: LiveServerMessage) => liveHandlers?.onServerMessage(message)
+		sendFromServer: (message: LiveServerMessage) => liveHandlers?.onServerMessage(message),
+		reportConnectionState: (state: 'open' | 'reconnecting') =>
+			liveHandlers?.onConnectionStateChange(state)
 	};
 }
 
@@ -112,6 +122,51 @@ describe('GuestBoardScreen', () => {
 		expect(
 			screen.getByText(/Your board has 25 stocks, the most a guest board can hold\./)
 		).toBeTruthy();
+	});
+
+	it('shows the sample-data banner from the quotes when the health check fails', async () => {
+		const fake = createFakeDependencies({
+			fetchHealthStatus: () => Promise.reject(new Error('offline'))
+		});
+		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+		await screen.findByRole('heading', { name: 'Example board' });
+		expect(screen.queryByText('Sample data, not real prices.')).toBeNull();
+		fake.sendFromServer({
+			type: 'snapshot',
+			quotes: [buildQuote({ instrument_id: 'XNAS:AAPL', source_provider: 'fixtures' })],
+			unknown_instrument_ids: []
+		});
+		expect(await screen.findByText('Sample data, not real prices.')).toBeTruthy();
+	});
+
+	it('retries a failed health check, and checks again after a live reconnect', async () => {
+		let healthCheckCount = 0;
+		const fake = createFakeDependencies({
+			fetchHealthStatus: () =>
+				healthCheckCount++ === 0
+					? Promise.reject(new Error('offline'))
+					: Promise.resolve<HealthStatus>({ status: 'ok', version: 'test', data_mode: 'fixtures' })
+		});
+		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+		// The first retry waits at most 500 ms.
+		expect(
+			await screen.findByText('Sample data, not real prices.', undefined, { timeout: 2000 })
+		).toBeTruthy();
+		expect(fake.dependencies.fetchHealthStatus).toHaveBeenCalledTimes(2);
+
+		fake.reportConnectionState('reconnecting');
+		fake.reportConnectionState('open');
+		expect(fake.dependencies.fetchHealthStatus).toHaveBeenCalledTimes(3);
+	});
+
+	it('keeps only the latest live-message measure in the performance timeline', async () => {
+		const fake = createFakeDependencies();
+		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+		await screen.findByRole('heading', { name: 'Example board' });
+		for (let message = 0; message < 5; message += 1) {
+			fake.sendFromServer({ type: 'updates', quotes: [buildQuote({ last_price: 100 + message })] });
+		}
+		expect(performance.getEntriesByName(APPLY_LIVE_MESSAGE_MEASURE)).toHaveLength(1);
 	});
 
 	it('hides instruments the live stream does not know, saving nothing until the guest removes them', async () => {

@@ -30,7 +30,10 @@ the stock back.
 		type ChangeColorPaletteName
 	} from '#lib/color/changeColorScale.ts';
 	import { InstrumentQuoteStore } from '#lib/live/instrumentQuoteStore.svelte.ts';
-	import type { LiveConnectionState } from '#lib/live/liveQuoteConnection.ts';
+	import {
+		computeReconnectDelayMilliseconds,
+		type LiveConnectionState
+	} from '#lib/live/liveQuoteConnection.ts';
 	import { PriceClock } from '#lib/live/priceClock.svelte.ts';
 	import { reduceLiveServerMessage } from '#lib/live/reduceLiveServerMessage.ts';
 	import {
@@ -52,6 +55,9 @@ the stock back.
 
 	let { dependencies }: { dependencies: GuestBoardScreenDependencies } = $props();
 
+	/** `source_provider` of quotes from the backend's fixture mode (illustrative values). */
+	const SAMPLE_DATA_PROVIDER = 'fixtures';
+
 	// The dependencies are fixed for the screen's lifetime.
 	// svelte-ignore state_referenced_locally
 	const services = dependencies;
@@ -62,7 +68,15 @@ the stock back.
 	const clock = new PriceClock();
 	let liveQuoteStream: LiveQuoteStream | null = null;
 
+	/** The server's data mode from its last successful health check; `null` until one succeeds. */
 	let dataMode = $state<DataMode | null>(null);
+	/** Whether any quote received came from the fixture provider (sample data). */
+	let hasReceivedSampleQuotes = $state(false);
+	/**
+	 * The sample-data banner fails closed: a failed health check never hides it while the
+	 * quotes themselves say they are samples.
+	 */
+	const showsSampleData = $derived(dataMode === 'fixtures' || hasReceivedSampleQuotes);
 	let connectionState = $state<LiveConnectionState>('connecting');
 	let boardAreaWidth = $state(0);
 	let boardAreaHeight = $state(0);
@@ -124,13 +138,19 @@ the stock back.
 		const stopClock = clock.start();
 		liveQuoteStream = services.openLiveQuoteStream({
 			onServerMessage: applyLiveServerMessage,
-			onConnectionStateChange: (state) => (connectionState = state)
+			onConnectionStateChange: (state) => {
+				// The server may have restarted in another data mode: ask again.
+				if (state === 'open' && connectionState === 'reconnecting') void checkHealthStatus();
+				connectionState = state;
+			}
 		});
 		// A saved board's instruments are known before its profiles load: start streaming now.
 		if (board.savedInstrumentIds) liveQuoteStream.watchInstruments(board.savedInstrumentIds);
-		void loadHealthStatus();
+		void checkHealthStatus();
 		void loadBoard();
 		return () => {
+			isScreenClosed = true;
+			if (healthCheckRetryTimer !== null) clearTimeout(healthCheckRetryTimer);
 			stopClock();
 			liveQuoteStream?.close();
 		};
@@ -142,11 +162,25 @@ the stock back.
 		if (board.loadState === 'ready') liveQuoteStream?.watchInstruments(instrumentIds);
 	});
 
-	async function loadHealthStatus() {
+	let isScreenClosed = false;
+	let healthCheckAttempt = 0;
+	let healthCheckRetryTimer: ReturnType<typeof setTimeout> | null = null;
+
+	/**
+	 * Ask the server whether it serves sample data. A failure keeps the last known answer and
+	 * retries with the live connection's backoff (doubling, with jitter, up to 15 s).
+	 */
+	async function checkHealthStatus() {
+		if (healthCheckRetryTimer !== null) clearTimeout(healthCheckRetryTimer);
+		healthCheckRetryTimer = null;
 		try {
 			dataMode = (await services.fetchHealthStatus()).data_mode;
+			healthCheckAttempt = 0;
 		} catch {
-			dataMode = null;
+			if (isScreenClosed) return;
+			const delay = computeReconnectDelayMilliseconds(healthCheckAttempt, Math.random());
+			healthCheckAttempt += 1;
+			healthCheckRetryTimer = setTimeout(() => void checkHealthStatus(), delay);
 		}
 	}
 
@@ -166,10 +200,19 @@ the stock back.
 		quoteStore.applyQuoteReplacements(effect.replacements);
 		// Apply the DOM changes now, so the measure below covers the whole tick.
 		flushSync();
+		// Only the latest measure is kept, so a long session does not grow the timeline;
+		// a PerformanceObserver still sees every one (frontend/README.md).
+		performance.clearMeasures(APPLY_LIVE_MESSAGE_MEASURE);
 		performance.measure(APPLY_LIVE_MESSAGE_MEASURE, {
 			start: startedAt,
 			detail: { type: message.type, quoteCount: effect.replacements.length }
 		});
+		if (
+			!hasReceivedSampleQuotes &&
+			effect.replacements.some(({ quote }) => quote.source_provider === SAMPLE_DATA_PROVIDER)
+		) {
+			hasReceivedSampleQuotes = true;
+		}
 		if (effect.unknownInstrumentIds.length > 0) {
 			const hiddenProfiles = board.hideUnavailableInstruments(effect.unknownInstrumentIds);
 			if (hiddenProfiles.length > 0) {
@@ -394,7 +437,7 @@ the stock back.
 <svelte:window onkeydown={handleUndoShortcut} />
 
 <div class="guest-board-screen">
-	{#if dataMode === 'fixtures'}
+	{#if showsSampleData}
 		<p class="sample-data-notice" role="note">
 			<strong>Sample data, not real prices.</strong>
 			This server shows illustrative values for development.
