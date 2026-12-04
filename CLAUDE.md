@@ -32,6 +32,7 @@ Full definition: [docs/product/vision-and-scope.md](docs/product/vision-and-scop
 | `frontend/` | Svelte 5 + TypeScript single-page app, treemap (planned) | frontend engineer |
 | `deploy/` | Dockerfile, compose file, Cloudflare Tunnel notes (planned) | lead |
 | `docs/` | Index, ADRs, domain notes, research, process | repo and docs steward keeps the index |
+| `spikes/` | Dated, reproducible measurement scripts behind research docs and ADRs; not application code. [README](spikes/README.md) | whoever ran the spike |
 | `.claude/agents/` | Agent definitions for the squad | lead |
 | `cook/` | Local visual-quality loop state; **gitignored, never publish** | frontend engineer |
 
