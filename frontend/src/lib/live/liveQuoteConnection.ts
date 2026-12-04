@@ -3,7 +3,9 @@
  * it whenever the list changes and after every (re)connection, because the server forgets the
  * watch set when a connection drops (docs/api/contract.md). Reconnection uses exponential
  * backoff with jitter, so many pages recovering from a server restart do not reconnect in
- * lockstep.
+ * lockstep. The backoff resets only once a connection delivers its first snapshot: a server
+ * that accepts sockets and then fails (closing with 1011) keeps backing off instead of being
+ * hit every half second, each time fetching quotes from the providers.
  */
 import type { InstrumentId, LiveServerMessage, WatchInstrumentsMessage } from '#lib/api/types.ts';
 import { parseLiveServerMessage } from './reduceLiveServerMessage';
@@ -84,14 +86,16 @@ export class LiveQuoteConnection {
 		this.#lastSentWatchKey = null;
 		socket.addEventListener('open', () => {
 			if (socket !== this.#socket) return;
-			this.#reconnectAttempt = 0;
 			this.#options.onConnectionStateChange('open');
 			this.#sendWatchIfChanged();
 		});
 		socket.addEventListener('message', (event: MessageEvent) => {
 			if (socket !== this.#socket || typeof event.data !== 'string') return;
 			const message = parseLiveServerMessage(event.data);
-			if (message) this.#options.onServerMessage(message);
+			if (!message) return;
+			// A snapshot proves the server works end to end, not just that it accepts sockets.
+			if (message.type === 'snapshot') this.#reconnectAttempt = 0;
+			this.#options.onServerMessage(message);
 		});
 		socket.addEventListener('close', () => {
 			if (socket !== this.#socket || this.#closedByPage) return;
