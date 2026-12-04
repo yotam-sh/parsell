@@ -127,26 +127,55 @@ class CallBudgetExhausted(RuntimeError):
 class ProviderBudget:
     """Token bucket plus a hard per-run cap for one provider.
 
-    The bucket enforces the provider's published rate (for example 8 credits per minute on
-    Twelve Data Basic) and the cap keeps one script run from spending the day's allowance.
+    The bucket keeps one script within the provider's published rate (for example 8 credits
+    per minute on Twelve Data Basic) and the cap keeps one run from spending the day's
+    allowance.
+
+    Sizing rule: a bucket that starts full can spend its whole capacity and then everything
+    it refills inside one rate-limit window, so
+
+        bucket_capacity + refill_credits_per_second * limit_window_seconds <= published_limit
+
+    must hold, or the bucket alone does not keep the script under the limit. When
+    `published_limit` and `limit_window_seconds` are given, construction checks this. The
+    rule covers one script: two scripts on the same key each hold their own bucket and
+    together can exceed the limit (README, "Call budgets per run").
 
     Attributes:
         provider: Provider name used in the ledger.
         bucket_capacity: Maximum burst, in credits.
         refill_credits_per_second: Sustained rate, in credits per second.
         run_credit_cap: Credits this run may spend in total.
+        published_limit: The provider's published limit for one window, in credits, or None
+            when the provider publishes none.
+        limit_window_seconds: Length of that window, in seconds.
+
+    Raises:
+        ValueError: The bucket could exceed `published_limit` within one window.
     """
 
     provider: str
     bucket_capacity: float
     refill_credits_per_second: float
     run_credit_cap: int
+    published_limit: float | None = None
+    limit_window_seconds: float | None = None
     available_credits: float = field(init=False)
     spent_credits: int = field(init=False, default=0)
     _last_refill_monotonic: float = field(init=False)
     _lock: asyncio.Lock = field(init=False, default_factory=asyncio.Lock)
 
     def __post_init__(self) -> None:
+        if (self.published_limit is None) != (self.limit_window_seconds is None):
+            raise ValueError(f"{self.provider}: give both published_limit and limit_window_seconds, or neither")
+        if self.published_limit is not None and self.limit_window_seconds is not None:
+            most_in_one_window = self.bucket_capacity + self.refill_credits_per_second * self.limit_window_seconds
+            # A small tolerance absorbs float error in rates written as fractions (50 / 60).
+            if most_in_one_window > self.published_limit + 1e-9:
+                raise ValueError(
+                    f"{self.provider}: burst {self.bucket_capacity} plus refill over {self.limit_window_seconds} s "
+                    f"allows {most_in_one_window:.1f} credits, above the published {self.published_limit}"
+                )
         self.available_credits = self.bucket_capacity
         self._last_refill_monotonic = time.monotonic()
 

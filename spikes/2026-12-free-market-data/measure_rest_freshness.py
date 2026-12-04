@@ -144,10 +144,18 @@ class FreshnessSampler:
         self._client = client
         self._api_keys = api_keys
         self._run_label = run_label
-        # Budgets: published limits, with run caps far below the daily allowance.
-        self.finnhub_budget = ProviderBudget("finnhub", 30, 50 / 60, 260)
-        self.twelve_data_budget = ProviderBudget("twelve_data", 8, 7 / 60, 70)
-        self.tiingo_budget = ProviderBudget("tiingo", 5, 40 / 3600, 14)
+        # Each bucket's burst plus one window of refill stays within the published limit (the
+        # sizing rule in ProviderBudget, checked at construction), with a margin of a credit or
+        # more for network jitter between this clock and the vendor's window. Bursts cover one
+        # tick: 6 Finnhub calls (5 US symbols, plus the TASE probe on the first tick), 2 Twelve
+        # Data calls, 1 Tiingo call. Run caps stay far below the daily allowances.
+        self.finnhub_budget = ProviderBudget("finnhub", 6, 50 / 60, 260, published_limit=60, limit_window_seconds=60)
+        self.twelve_data_budget = ProviderBudget(
+            "twelve_data", 2, 5 / 60, 70, published_limit=8, limit_window_seconds=60
+        )
+        self.tiingo_budget = ProviderBudget("tiingo", 5, 40 / 3600, 14, published_limit=50, limit_window_seconds=3600)
+        # Yahoo (opt-in only) and Pyth publish no rate limit; these buckets only keep the
+        # request count small.
         self.yahoo_budget = ProviderBudget("yahoo", 2, 1 / 10, 6)
         self.pyth_budget = ProviderBudget("pyth", 5, 1, 4)
 
