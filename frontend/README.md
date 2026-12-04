@@ -103,8 +103,10 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
   the status out where they fit ("Delayed 15m", "End of day", a dashed "Stale"), a price is
   never shown without its badge, and every tile's accessible name states its status. The legend
   explains the cues, "End of day" and the sector "*".
-- **Sample data**: when `/api/health` reports `data_mode: "fixtures"`, a persistent banner says
-  "Sample data, not real prices."
+- **Sample data**: a persistent banner says "Sample data, not real prices." when `/api/health`
+  reports `data_mode: "fixtures"` or any quote received has `source_provider: "fixtures"`, so
+  a failed health check never hides it. A failed check is retried with backoff, and the health
+  is checked again after every live reconnect (the server may have restarted in another mode).
 - **Connection**: while the socket reconnects, a notice says live prices are paused.
 - **Unknown instruments**: a saved stock the server returns no profile for, or one the live
   stream reports as unknown, is hidden for this visit and stays on the saved board; a notice
@@ -137,12 +139,12 @@ moves; only the ring remains, a color fade that marks which price changed.
 
 ### Method
 
-| Budget                   | How it is measured                                                                                                                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| JavaScript on first load | `npm run build && npm run measure:bundle`: every module the SPA fallback page preloads plus the static imports of the `/` page, gzip level 9 (Starlette's `GZipMiddleware` default)                                      |
-| Treemap visible          | User Timing mark `parsell:treemap-visible`, set after the first frame that shows every tile with a price. Read it with `performance.getEntriesByName('parsell:treemap-visible')` after a cold load of a production build |
-| One price tick           | User Timing measure `parsell:apply-live-message` wraps applying each live message and flushing the DOM. The harness's `measureTicks(iterations, quotesPerMessage)` adds forced style and layout on a 200-tile board      |
-| Re-layout at 200 tiles   | The harness's `measureRelayout(rounds)` removes and re-adds a tile per round and records frame intervals, long animation frames and the commit cost                                                                      |
+| Budget                   | How it is measured                                                                                                                                                                                                                                                                                       |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| JavaScript on first load | `npm run build && npm run measure:bundle`: every module the SPA fallback page preloads plus the static imports of the `/` page, gzip level 9 (Starlette's `GZipMiddleware` default)                                                                                                                      |
+| Treemap visible          | User Timing mark `parsell:treemap-visible`, set after the first frame that shows every tile with a price. Read it with `performance.getEntriesByName('parsell:treemap-visible')` after a cold load of a production build                                                                                 |
+| One price tick           | User Timing measure `parsell:apply-live-message` wraps applying each live message and flushing the DOM; only the latest stays in the timeline, so collect them with a `PerformanceObserver`. The harness's `measureTicks(iterations, quotesPerMessage)` adds forced style and layout on a 200-tile board |
+| Re-layout at 200 tiles   | The harness's `measureRelayout(rounds)` removes and re-adds a tile per round and records frame intervals, long animation frames and the commit cost                                                                                                                                                      |
 
 The harness is at `/dev/performance-harness?tiles=200&view=by_sector` (or `view=equal`). In
 the dev server it always exists; for production numbers build with
