@@ -1,14 +1,19 @@
 """Probe what each free source offers for search, company profiles, ETF size and USD/ILS.
 
-Unlike the freshness scripts, this one makes a fixed, small set of calls (about 45 in total)
-and records a digest of each answer: HTTP status, the fields Parsell would need, and how
-results map to `MIC:TICKER`. It answers coverage questions, not freshness questions.
+Unlike the freshness scripts, this one makes a fixed, small set of calls (31 with every
+provider, 29 by default without Yahoo) and records a digest of each answer: HTTP status, the
+fields Parsell would need, and how results map to `MIC:TICKER`. It answers coverage
+questions, not freshness questions.
+
+Requests that carry a key never follow redirects (see `get_json_within_budget`); only the
+keyless Bank of Israel and Yahoo requests do.
 
 The Twelve Data and Tiingo budgets here are deliberately lower than the published limits,
 because the freshness sampler may be running at the same time on the same keys.
 
-Usage (from the repository root):
-    uv run --python 3.14 --with httpx spikes/2026-12-free-market-data/probe_search_profiles_fx.py
+Usage (from this directory, as in README.md):
+    uv run --no-project --python 3.14 --with httpx python probe_search_profiles_fx.py \
+        --providers finnhub,twelve_data
 """
 
 from __future__ import annotations
@@ -28,6 +33,7 @@ from spike_common import (
     YAHOO_BROWSER_USER_AGENT,
     ProviderBudget,
     append_jsonl,
+    describe_error,
     get_json_within_budget,
     isoformat_utc,
     load_api_keys,
@@ -68,18 +74,27 @@ class CoverageProbe:
     """Runs the fixed probe list against each provider and records digests."""
 
     def __init__(self, client: httpx.AsyncClient, api_keys: dict[str, str]) -> None:
+        # Credential headers are built on first use, so a run limited to some providers
+        # needs only those providers' keys (`run_probes` checks them before starting).
         self._client = client
-        self._finnhub_headers = {"X-Finnhub-Token": api_keys[FINNHUB_KEY_VARIABLE]}
-        self._twelve_data_headers = {"Authorization": f"apikey {api_keys[TWELVE_DATA_KEY_VARIABLE]}"}
-        self._tiingo_headers = {
-            "Authorization": f"Token {api_keys[TIINGO_KEY_VARIABLE]}",
-            "Content-Type": "application/json",
-        }
+        self._api_keys = api_keys
         self.finnhub_budget = ProviderBudget("finnhub", 10, 30 / 60, 30)
         self.twelve_data_budget = ProviderBudget("twelve_data", 3, 3 / 60, 14)
         self.tiingo_budget = ProviderBudget("tiingo", 3, 20 / 3600, 10)
         self.yahoo_budget = ProviderBudget("yahoo", 2, 1 / 10, 4)
         self.bank_of_israel_budget = ProviderBudget("bank_of_israel", 2, 1, 3)
+
+    @property
+    def _finnhub_headers(self) -> dict[str, str]:
+        return {"X-Finnhub-Token": self._api_keys[FINNHUB_KEY_VARIABLE]}
+
+    @property
+    def _twelve_data_headers(self) -> dict[str, str]:
+        return {"Authorization": f"apikey {self._api_keys[TWELVE_DATA_KEY_VARIABLE]}"}
+
+    @property
+    def _tiingo_headers(self) -> dict[str, str]:
+        return {"Authorization": f"Token {self._api_keys[TIINGO_KEY_VARIABLE]}", "Content-Type": "application/json"}
 
     async def _probe(
         self,
@@ -92,6 +107,7 @@ class CoverageProbe:
         interesting_keys: tuple[str, ...] = (),
         list_key: str | None = None,
         credits: int = 1,
+        follow_redirects: bool = False,
     ) -> Any:
         response = await get_json_within_budget(
             self._client,
@@ -101,6 +117,7 @@ class CoverageProbe:
             params=params,
             headers=headers,
             credits=credits,
+            follow_redirects=follow_redirects,
         )
         digest = digest_payload(response.payload, interesting_keys, list_key)
         record = {
@@ -352,6 +369,7 @@ class CoverageProbe:
             headers={"User-Agent": YAHOO_BROWSER_USER_AGENT},
             interesting_keys=("symbol", "shortname", "exchange", "exchDisp", "quoteType", "sector", "industry"),
             list_key="quotes",
+            follow_redirects=True,
         )
         await self._probe(
             self.yahoo_budget,
@@ -360,6 +378,7 @@ class CoverageProbe:
             params={"symbols": "AAPL,TEVA.TA"},
             headers={"User-Agent": YAHOO_BROWSER_USER_AGENT},
             interesting_keys=("quoteResponse", "finance"),
+            follow_redirects=True,
         )
 
     async def probe_bank_of_israel(self) -> None:
@@ -370,6 +389,7 @@ class CoverageProbe:
             "https://edge.boi.org.il/FusionEdgeServer/sdmx/v2/data/dataflow/BOI.STATISTICS/EXR/1.0/RER_USD_ILS",
             endpoint_label="bank_of_israel EXR RER_USD_ILS",
             params={"startperiod": "2026-11-25", "format": "csv"},
+            follow_redirects=True,
         )
         text = response.payload if isinstance(response.payload, str) else json.dumps(response.payload)
         record = {
@@ -383,7 +403,16 @@ class CoverageProbe:
         safe_print(f"bank_of_israel EXR RER_USD_ILS {response.status_code} {text[-500:]}")
 
 
-ALL_PROVIDERS = ("finnhub", "finnhub_reference", "twelve_data", "tiingo", "yahoo", "bank_of_israel")
+# Each probe group and the key it needs (None: the source needs no key).
+REQUIRED_KEY_BY_PROVIDER: dict[str, str | None] = {
+    "finnhub": FINNHUB_KEY_VARIABLE,
+    "finnhub_reference": FINNHUB_KEY_VARIABLE,
+    "twelve_data": TWELVE_DATA_KEY_VARIABLE,
+    "tiingo": TIINGO_KEY_VARIABLE,
+    "yahoo": None,
+    "bank_of_israel": None,
+}
+ALL_PROVIDERS = tuple(REQUIRED_KEY_BY_PROVIDER)
 # Yahoo runs only when named in --providers: owner decision 1 of 2026-12-04 (ADR 0012)
 # excludes it, because its terms prohibit automated access. Naming it is kept only to
 # reproduce the measurement of 2026-12-03.
@@ -391,9 +420,22 @@ DEFAULT_PROVIDERS = tuple(name for name in ALL_PROVIDERS if name != "yahoo")
 
 
 async def run_probes(selected_providers: tuple[str, ...]) -> None:
-    """Run the selected providers' probes concurrently; each stays within its own budget."""
+    """Run the selected providers' probes concurrently; each stays within its own budget.
+
+    Args:
+        selected_providers: Names from `ALL_PROVIDERS`, already validated.
+
+    Raises:
+        SystemExit: A selected provider's key is missing, or a probe group failed.
+    """
     api_keys = load_api_keys()
-    async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+    needed_keys = {key for name in selected_providers if (key := REQUIRED_KEY_BY_PROVIDER[name]) is not None}
+    missing_keys = sorted(needed_keys - set(api_keys))
+    if missing_keys:
+        raise SystemExit(f"Missing keys for the selected providers: {', '.join(missing_keys)}")
+    failed_providers: list[str] = []
+    # Redirects are off for the whole client and enabled per request only where no key is sent.
+    async with httpx.AsyncClient(timeout=30.0) as client:
         probe = CoverageProbe(client, api_keys)
         probes_by_provider = {
             "finnhub": probe.probe_finnhub,
@@ -403,7 +445,16 @@ async def run_probes(selected_providers: tuple[str, ...]) -> None:
             "yahoo": probe.probe_yahoo,
             "bank_of_israel": probe.probe_bank_of_israel,
         }
-        await asyncio.gather(*(probes_by_provider[name]() for name in selected_providers))
+        # return_exceptions keeps one failing provider from cancelling the others, and lets
+        # every failure be reported through the redactor instead of a raw traceback, whose
+        # message could quote a URL or a header value.
+        results = await asyncio.gather(
+            *(probes_by_provider[name]() for name in selected_providers), return_exceptions=True
+        )
+        for name, result in zip(selected_providers, results, strict=True):
+            if isinstance(result, BaseException):
+                failed_providers.append(name)
+                safe_print(f"{name}: probe failed: {describe_error(result)}")
         safe_print(
             f"probes run: {', '.join(selected_providers)}; credits spent:",
             {
@@ -417,6 +468,8 @@ async def run_probes(selected_providers: tuple[str, ...]) -> None:
                 )
             },
         )
+    if failed_providers:
+        raise SystemExit(f"probes failed for: {', '.join(failed_providers)}")
 
 
 def main() -> None:
@@ -428,7 +481,13 @@ def main() -> None:
         help=f"Comma-separated subset of: {', '.join(ALL_PROVIDERS)} (default leaves out yahoo, excluded by the owner)",
     )
     arguments = parser.parse_args()
-    selected = tuple(name.strip() for name in arguments.providers.split(",") if name.strip() in ALL_PROVIDERS)
+    selected = tuple(dict.fromkeys(name.strip() for name in arguments.providers.split(",") if name.strip()))
+    # A typo must stop the run, not silently shrink it to the names that happen to match.
+    unknown = [name for name in selected if name not in REQUIRED_KEY_BY_PROVIDER]
+    if unknown:
+        parser.error(f"unknown provider(s): {', '.join(unknown)}; choose from {', '.join(ALL_PROVIDERS)}")
+    if not selected:
+        parser.error(f"no provider given; choose from {', '.join(ALL_PROVIDERS)}")
     asyncio.run(run_probes(selected))
 
 

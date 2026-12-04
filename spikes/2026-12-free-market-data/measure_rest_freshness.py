@@ -9,10 +9,9 @@ symbol (where it can be minutes old).
 Yahoo is off by default: the owner decided on 2026-12-04 not to use Yahoo (decision 1 in
 ADR 0012), and `--include-yahoo` exists only to reproduce the measurement of 2026-12-03.
 
-Usage (from the repository root):
-    uv run --python 3.14 --with httpx \
-        spikes/2026-12-free-market-data/measure_rest_freshness.py \
-        --run-label us_pre_market --duration-minutes 20
+Usage (from this directory, as in README.md):
+    uv run --no-project --python 3.14 --with httpx python measure_rest_freshness.py \
+        --run-label us_regular --duration-minutes 25 --tick-seconds 30
 
 Output: one JSON line per quote in `results/rest-samples.jsonl`, plus the quota ledger.
 """
@@ -38,6 +37,7 @@ from spike_common import (
     ProviderBudget,
     TimedResponse,
     append_jsonl,
+    describe_error,
     get_json_within_budget,
     isoformat_utc,
     load_api_keys,
@@ -429,7 +429,7 @@ async def run_sampling(run_label: str, duration_minutes: float, tick_seconds: fl
                 if isinstance(result, CallBudgetExhausted):
                     safe_print(f"  budget: {result}")
                 elif isinstance(result, BaseException):
-                    safe_print(f"  error: {type(result).__name__}: {result}")
+                    safe_print(f"  error: {describe_error(result)}")
             next_tick_at = started + (tick + 1) * tick_seconds
             await asyncio.sleep(max(0.0, next_tick_at - loop.time()))
         safe_print(

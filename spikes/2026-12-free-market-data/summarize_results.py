@@ -10,8 +10,8 @@ Reads `results/*.jsonl` and prints Markdown tables:
 3. Finnhub WebSocket cadence per run and symbol.
 4. Quota used per provider, from the ledger.
 
-Usage (from the repository root):
-    uv run --python 3.14 spikes/2026-12-free-market-data/summarize_results.py
+Usage (from this directory, as in README.md):
+    uv run --no-project --python 3.14 python summarize_results.py
 """
 
 from __future__ import annotations

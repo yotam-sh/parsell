@@ -8,10 +8,9 @@ reports, per symbol: messages received, trades received, the gap between consecu
 messages (median, 90th percentile, worst), and the lag from each trade's own timestamp to
 receipt (median, worst).
 
-Usage (from the repository root):
-    uv run --python 3.14 --with httpx --with websockets \
-        spikes/2026-12-free-market-data/measure_finnhub_websocket.py \
-        --run-label us_pre_market --duration-minutes 10
+Usage (from this directory, as in README.md):
+    uv run --no-project --python 3.14 --with httpx --with websockets python measure_finnhub_websocket.py \
+        --run-label us_regular --duration-minutes 15
 """
 
 from __future__ import annotations
@@ -19,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import statistics
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -32,6 +32,7 @@ from spike_common import (
     FINNHUB_KEY_VARIABLE,
     RESULTS_DIRECTORY,
     append_jsonl,
+    describe_error,
     isoformat_utc,
     load_api_keys,
     safe_print,
@@ -46,9 +47,21 @@ DEFAULT_SYMBOLS = ("AAPL", "NVDA", "TSLA", "SPY", "TEVA", "CKX", "CIZN")
 
 
 def percentile(sorted_values: list[float], fraction: float) -> float:
-    """Nearest-rank percentile of an already sorted list."""
-    index = min(len(sorted_values) - 1, max(0, round(fraction * (len(sorted_values) - 1))))
-    return sorted_values[index]
+    """Nearest-rank percentile of an already sorted, non-empty list.
+
+    The value at rank ceil(fraction * n), counting from 1: the smallest value with at least
+    `fraction` of the values at or below it. Always one of the observed values, never an
+    interpolation.
+
+    Args:
+        sorted_values: Values in ascending order.
+        fraction: Percentile as a fraction, greater than 0 and at most 1 (0.9 for p90).
+
+    Returns:
+        The nearest-rank percentile.
+    """
+    rank = max(1, math.ceil(fraction * len(sorted_values)))
+    return sorted_values[rank - 1]
 
 
 async def record_trade_stream(run_label: str, symbols: tuple[str, ...], duration_seconds: float) -> None:
@@ -107,7 +120,7 @@ async def record_trade_stream(run_label: str, symbols: tuple[str, ...], duration
                         },
                     )
     except (OSError, WebSocketException) as error:
-        safe_print(f"  websocket error: {type(error).__name__}: {error}")
+        safe_print(f"  websocket error: {describe_error(error)}")
     finished_at = datetime.now(UTC)
     observed_seconds = (finished_at - started_at).total_seconds()
     safe_print(f"[{run_label}] observed {observed_seconds:.0f} s; other message types: {dict(other_message_types)}")
