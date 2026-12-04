@@ -30,6 +30,7 @@ from the [ADR template](decisions/template.md). Grouped by area:
 |---|---|
 | [API contract](api/contract.md) | HTTP endpoints, the quote model, the live WebSocket protocol, fixture scenarios |
 | [Backend README](../backend/README.md) | Backend layout, setup, run, checks, schema export |
+| [Frontend README](../frontend/README.md) | Frontend layout, setup, running with the backend, checks, regenerating API types, honesty rules, keyboard use, performance budget method and latest numbers |
 
 ## Domain knowledge
 

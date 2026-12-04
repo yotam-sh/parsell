@@ -102,3 +102,30 @@ table: [market sessions](../domain/market-sessions.md#change--and-its-baseline).
 Clarified the same day: a tile's session (dimming and icon) is the session its market is in
 **now**, not the session its last price came from; the age of that price is shown by the
 staleness marker.
+
+## Amendment (2026-12-04): values and gaps filled by the first build (milestone M3)
+
+The decision stands. The first build set these values, all of which the visual pass
+([ADR 0010](0010-visual-quality-process.md)) may tune; unit tests enforce the contrast rule for
+whatever values are chosen:
+
+- **Scale:** the neutral midpoint is achromatic (OKLCH lightness 0.34), so the scale is
+  continuous through 0%. Lightness and chroma move linearly to each side's full color at ±3%;
+  out-of-gamut colors keep their lightness and hue and lose chroma.
+- **Dimming:** an off-hours fill moves 40% of the way toward the board background in lightness
+  and keeps 45% of its chroma.
+- **Text color** is chosen per fill (light or dark, whichever contrasts more). With the current
+  palettes light text wins everywhere, at 4.7:1 or more.
+- **Status on tiles:** badges for "Delayed 15m" (delayed by design), "End of day" and a dashed
+  "Stale". Staleness counts from `priced_at`, past the source's designed delay, with
+  allowances of 5 minutes in the regular session and 30 minutes in extended hours. Closed
+  tiles carry no badge (dimmed, no icon, as decided); a footer line names each exchange's
+  session.
+- **Label priority:** ticker, change, status badge, price, name. Fitting stops at the first
+  line that does not fit, so a price is never shown without the badge that qualifies it.
+  Ticker text runs from 11 to 34 px, other lines from 10 to 20 px.
+- **Sector headers** appear only on groups at least 64 px wide and 2.5 header heights tall;
+  smaller groups show none (the tooltip names the sector). The header's change is weighted by
+  the same area weight as the tiles (market cap, or the median stand-in).
+- **Equal view:** the smallest tile is 88 by 64 px; below that the grid scrolls. Tiles are at
+  most square, so a short board does not stretch into slivers.
