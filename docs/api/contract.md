@@ -78,7 +78,9 @@ client never tracks additions and removals. Send `[]` to watch nothing.
 
 Clients apply `snapshot` and `updates` the same way: replace the stored quote per instrument.
 Reconnection is the client's job: on close, reconnect with backoff and resend the current
-`watch`.
+`watch`. Reset the backoff only after a connection delivers its first `snapshot`, not when the
+socket opens: a server that accepts and then closes (for example with 1011) must not be
+reconnected to every half second, since each `watch` fetches quotes from the providers.
 
 ## Fixture mode
 
