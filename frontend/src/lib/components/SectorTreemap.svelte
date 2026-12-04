@@ -4,6 +4,8 @@ The By sector view (ADR 0008): a squarified treemap grouped by sector, tile area
 root of market cap (median stand-in when unknown), sector headers with the area-weighted
 average of the moves shown. Tiles are
 absolutely positioned DOM elements; after an add or remove they glide to their new places.
+A header whose average mixes open and closed markets is marked "*"; the mark is a button that
+opens the explanation, so it works by keyboard and touch (the legend explains it too).
 -->
 <script lang="ts">
 	import type { InstrumentProfile } from '#lib/api/types.ts';
@@ -76,13 +78,10 @@ absolutely positioned DOM elements; after an add or remove they glide to their n
 		);
 	}
 
-	/** Explains the header number; says so when it blends open and closed markets. */
-	function groupChangeExplanation(summary: GroupChangeSummary): string {
-		const explanation = 'Average move of the tiles in this sector, weighted by tile size.';
-		return summary.mixesOpenAndClosedMarkets
-			? `${explanation} It mixes open and closed markets: closed ones count with their last session's move.`
-			: explanation;
-	}
+	const GROUP_CHANGE_EXPLANATION =
+		'Average move of the tiles in this sector, weighted by tile size.';
+	const MIXED_MARKETS_EXPLANATION =
+		"It mixes open and closed markets: closed ones count with their last session's move.";
 </script>
 
 <div
@@ -91,24 +90,36 @@ absolutely positioned DOM elements; after an add or remove they glide to their n
 	style:width="{width}px"
 	style:height="{height}px"
 >
-	{#each layout.groups as group (group.groupName)}
+	{#each layout.groups as group, groupIndex (group.groupName)}
 		{#if group.headerVisible}
 			{@const summary = summarizeGroup(group)}
+			{@const changeText =
+				summary.changePercent === null ? '' : formatChangePercent(summary.changePercent)}
 			<div
 				class="sector-header"
-				title={groupChangeExplanation(summary)}
+				title={GROUP_CHANGE_EXPLANATION}
 				style:transform="translate({group.x}px, {group.y}px)"
 				style:width="{group.width}px"
 				style:height="{GROUP_HEADER_HEIGHT_PX}px"
 			>
 				<span class="sector-name">{group.groupName}</span>
-				<span class="sector-change">
-					{summary.changePercent === null
-						? ''
-						: formatChangePercent(summary.changePercent)}{summary.mixesOpenAndClosedMarkets
-						? '*'
-						: ''}
-				</span>
+				{#if summary.mixesOpenAndClosedMarkets}
+					{@const noteId = `sector-note-${groupIndex}`}
+					<button
+						type="button"
+						class="sector-change mixed-markets-button"
+						popovertarget={noteId}
+						style:anchor-name="--{noteId}"
+					>
+						{changeText}*<span class="visually-hidden">, mixes open and closed markets</span>
+					</button>
+					<div id={noteId} class="sector-note" popover="auto" style:position-anchor="--{noteId}">
+						{group.groupName}: {GROUP_CHANGE_EXPLANATION}
+						{MIXED_MARKETS_EXPLANATION}
+					</div>
+				{:else}
+					<span class="sector-change">{changeText}</span>
+				{/if}
 			</div>
 		{/if}
 	{/each}
@@ -173,6 +184,49 @@ absolutely positioned DOM elements; after an add or remove they glide to their n
 		flex: none;
 		color: var(--text-muted-color);
 		font-variant-numeric: tabular-nums;
+	}
+
+	.mixed-markets-button {
+		height: 100%;
+		margin: 0 -4px 0 0;
+		padding: 0 4px;
+		border: 0;
+		border-radius: 3px;
+		background: transparent;
+		font: inherit;
+		line-height: 1;
+		cursor: pointer;
+	}
+
+	.mixed-markets-button:hover {
+		color: var(--text-color);
+		text-decoration: underline dotted;
+	}
+
+	.mixed-markets-button:focus-visible {
+		outline: 2px solid var(--focus-ring-color);
+		outline-offset: -2px;
+	}
+
+	.sector-note {
+		max-width: 18rem;
+		padding: 0.5rem 0.65rem;
+		border: 1px solid var(--panel-border-color);
+		border-radius: 8px;
+		background: var(--panel-background-color);
+		color: var(--text-color);
+		font-size: 0.8125rem;
+		line-height: 1.4;
+		white-space: normal;
+	}
+
+	/* Below its "*" where anchor positioning exists; centered (the popover default) elsewhere. */
+	@supports (position-area: bottom) {
+		.sector-note {
+			margin: 4px 0 0;
+			position-area: bottom span-left;
+			position-try-fallbacks: flip-block, flip-inline;
+		}
 	}
 
 	/* Re-layout after an add or remove: tiles glide to their new rectangles. */

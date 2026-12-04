@@ -116,11 +116,44 @@ export function pickReadableTextColor(fill: OklchColor): OklchColor {
 		: DARK_TEXT_COLOR;
 }
 
-/** The colors one tile paints, as CSS hex strings, plus the measured text contrast. */
+/**
+ * How much of the fill's lightness and chroma the status badge's backing keeps: a darker step
+ * of the tile's own color, so the badge reads as part of the tile.
+ */
+const STATUS_BADGE_BACKING_FRACTION = 0.65;
+
+/**
+ * The colors one tile paints, as CSS hex strings, plus measured contrasts.
+ *
+ * Every text line on the fill (ticker, change, price, name) and the status cue use `textHex`
+ * at full opacity; the status badge has its own backing and text color.
+ */
 export interface TileColors {
 	fillHex: string;
 	textHex: string;
 	textContrastRatio: number;
+	statusBadgeBackingHex: string;
+	statusBadgeTextHex: string;
+	statusBadgeTextContrastRatio: number;
+}
+
+/** Fill, text and status badge colors for a fill, with their contrasts measured. */
+function buildTileColors(fill: OklchColor): TileColors {
+	const text = pickReadableTextColor(fill);
+	const statusBadgeBacking: OklchColor = {
+		lightness: fill.lightness * STATUS_BADGE_BACKING_FRACTION,
+		chroma: fill.chroma * STATUS_BADGE_BACKING_FRACTION,
+		hueDegrees: fill.hueDegrees
+	};
+	const statusBadgeText = pickReadableTextColor(statusBadgeBacking);
+	return {
+		fillHex: formatOklchAsHex(fill),
+		textHex: formatOklchAsHex(text),
+		textContrastRatio: measureContrastRatio(fill, text),
+		statusBadgeBackingHex: formatOklchAsHex(statusBadgeBacking),
+		statusBadgeTextHex: formatOklchAsHex(statusBadgeText),
+		statusBadgeTextContrastRatio: measureContrastRatio(statusBadgeBacking, statusBadgeText)
+	};
 }
 
 const tileColorsCache = new Map<string, TileColors>();
@@ -143,26 +176,15 @@ export function resolveTileColors(
 	if (cached) return cached;
 	const undimmedFill = colorForChangePercent(roundedChangePercent, paletteName);
 	const fill = dimmed ? dimFillForOffHours(undimmedFill) : undimmedFill;
-	const text = pickReadableTextColor(fill);
-	const tileColors: TileColors = {
-		fillHex: formatOklchAsHex(fill),
-		textHex: formatOklchAsHex(text),
-		textContrastRatio: measureContrastRatio(fill, text)
-	};
+	const tileColors = buildTileColors(fill);
 	tileColorsCache.set(cacheKey, tileColors);
 	return tileColors;
 }
 
 /** Fill for a tile whose first price has not arrived yet: the off-hours neutral. */
-export const AWAITING_PRICE_TILE_COLORS: TileColors = (() => {
-	const fill = dimFillForOffHours(NEUTRAL_CHANGE_COLOR);
-	const text = pickReadableTextColor(fill);
-	return {
-		fillHex: formatOklchAsHex(fill),
-		textHex: formatOklchAsHex(text),
-		textContrastRatio: measureContrastRatio(fill, text)
-	};
-})();
+export const AWAITING_PRICE_TILE_COLORS: TileColors = buildTileColors(
+	dimFillForOffHours(NEUTRAL_CHANGE_COLOR)
+);
 
 /**
  * CSS `linear-gradient` stops for the legend, from the full loss color through neutral to the

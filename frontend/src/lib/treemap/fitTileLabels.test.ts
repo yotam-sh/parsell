@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
 	fitTileLabels,
 	MAXIMUM_TICKER_FONT_PX,
+	MAXIMUM_STATUS_CORNER_MARK_PX,
 	MINIMUM_DETAIL_FONT_PX,
+	MINIMUM_STATUS_CORNER_MARK_PX,
+	MINIMUM_STATUS_CUE_TILE_SIDE_PX,
 	MINIMUM_TICKER_FONT_PX,
 	type TileLabelInputs
 } from './fitTileLabels';
@@ -12,7 +15,8 @@ const AAPL_LABELS: Omit<TileLabelInputs, 'width' | 'height'> = {
 	changeTextLength: 6, // +1.23%
 	priceTextLength: 7, // $285.20
 	statusBadgeLength: 0,
-	hasSessionIcon: false
+	hasSessionIcon: false,
+	hasStatusCue: false
 };
 
 function visibleLines(inputs: TileLabelInputs): string[] {
@@ -46,7 +50,7 @@ describe('fitTileLabels', () => {
 	});
 
 	it('never shows a price without the status badge that qualifies it', () => {
-		const delayed = { ...AAPL_LABELS, statusBadgeLength: 'Delayed 15m'.length };
+		const delayed = { ...AAPL_LABELS, statusBadgeLength: 'Delayed 15m'.length, hasStatusCue: true };
 		for (const [width, height] of [
 			[60, 40],
 			[80, 60],
@@ -90,5 +94,49 @@ describe('fitTileLabels', () => {
 		expect(fit.showTicker).toBe(true);
 		expect(fit.tickerFontPx * 7 * 0.68).toBeLessThanOrEqual(80 - 8);
 		expect(fitTileLabels({ ...longTicker, width: 50, height: 60 }).showTicker).toBe(false);
+	});
+
+	it('shows the status cue on every tile that needs one, however small, and only on those', () => {
+		const stale = { ...AAPL_LABELS, statusBadgeLength: 'Stale'.length, hasStatusCue: true };
+		for (const [width, height] of [
+			[MINIMUM_STATUS_CUE_TILE_SIDE_PX, MINIMUM_STATUS_CUE_TILE_SIDE_PX],
+			[24, 18],
+			[48, 26],
+			[70, 44],
+			[300, 220]
+		] as const) {
+			expect(fitTileLabels({ ...stale, width, height }).showStatusCue).toBe(true);
+			expect(fitTileLabels({ ...AAPL_LABELS, width, height }).showStatusCue).toBe(false);
+		}
+	});
+
+	it('shows the change on a small tile with the cue even when the badge does not fit', () => {
+		const delayed = { ...AAPL_LABELS, statusBadgeLength: 'Delayed 15m'.length, hasStatusCue: true };
+		const fit = fitTileLabels({ ...delayed, width: 70, height: 44 });
+		expect(visibleLines({ ...delayed, width: 70, height: 44 })).toEqual(['ticker', 'change']);
+		expect(fit.showStatusCue).toBe(true);
+	});
+
+	it('never shows a change without the status cue, at any size', () => {
+		const stale = { ...AAPL_LABELS, statusBadgeLength: 'Stale'.length, hasStatusCue: true };
+		for (let width = 1; width <= 120; width += 1) {
+			for (let height = 1; height <= 90; height += 1) {
+				const fit = fitTileLabels({ ...stale, width, height });
+				if (fit.showChange) expect(fit.showStatusCue, `${width}x${height}`).toBe(true);
+			}
+		}
+		const sliver = fitTileLabels({ ...stale, width: 400, height: 5 });
+		expect(sliver.showStatusCue).toBe(false);
+		expect(sliver.showChange).toBe(false);
+	});
+
+	it('sizes the corner mark with the tile, within bounds', () => {
+		const delayed = { ...AAPL_LABELS, hasStatusCue: true };
+		expect(fitTileLabels({ ...delayed, width: 8, height: 8 }).statusCornerMarkPx).toBe(
+			MINIMUM_STATUS_CORNER_MARK_PX
+		);
+		expect(fitTileLabels({ ...delayed, width: 300, height: 220 }).statusCornerMarkPx).toBe(
+			MAXIMUM_STATUS_CORNER_MARK_PX
+		);
 	});
 });
