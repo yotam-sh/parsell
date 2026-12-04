@@ -153,3 +153,34 @@ open and closed markets (for example US banks trading while Tel Aviv banks are c
 number is marked with an asterisk. The asterisk is a button that opens the explanation (closed
 markets count with their last session's move), so it works by keyboard and touch; the legend
 says it too.
+
+## Amendment (2026-12-04): tile visuals from visual pass 1 (milestone M4)
+
+The decision stands; [ADR 0010](0010-visual-quality-process.md)'s first visual pass tuned the
+values the M3 amendment left open, and changed how some of them are shown:
+
+- **Scale values:** loss OKLCH (0.54, 0.16, 10), gain (0.53, 0.13, 160), a cool achromatic
+  neutral at lightness 0.33. Hues sit away from orange and yellow so small moves tint mauve and
+  teal-green, not brown and olive. The blue and orange palette is (0.55, 0.13, 55) and
+  (0.53, 0.14, 252).
+- **Eased strength instead of linear:** a tile's strength is (|change| / 3%) ^ 0.7. Most daily
+  moves are within 1%, and on a linear scale they all read as the same gray. The scale stays
+  monotonic (a bigger move is always a stronger color) and still reaches full color at ±3%.
+- **Dimming** moves an off-hours fill 30% toward the board card's surface and keeps 80% of its
+  chroma, so gains and losses still separate after hours; the session icon, the heading's
+  session chips and the legend say why tiles are dimmed.
+- **Depth without touching contrast:** tiles under light text darken slightly toward the
+  bottom (shading can only raise light text's contrast); a hairline and top highlight give the
+  tile an edge. The contrast tests still measure the flat fill, now for change text on the card
+  and raised surfaces too.
+- **Labels:** ticker 12 to 28 px, other lines 11 to 16 px. Price and name need detail text of
+  at least 12 px, so small tiles show ticker and change only. A name shows only whole, and only
+  with a spare line of room. Width estimates are more generous (Inter's digits and "%"), so no
+  label is clipped (checked in the browser on every shot). The delayed corner mark grows to
+  16 px; the session icon on tiles is 0.75 em.
+- **Sector headers** use a shorter form of the name when the full one does not fit
+  ("Communication", then "Comms"), and drop the change rather than squeeze the name to a letter.
+  Their change is written in a light step of the side's hue, with its sign.
+- **The market-session line moved** from the footer to the board's heading, as one chip per
+  session (open green, extended hours amber with the session icon, closed neutral). The
+  palette select became a "Color-blind safe" switch in the board card's header.
