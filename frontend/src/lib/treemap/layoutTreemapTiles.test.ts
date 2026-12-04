@@ -1,0 +1,232 @@
+import { describe, expect, it } from 'vitest';
+import { buildProfile } from '#lib/testing/fixtures.ts';
+import {
+	computeWeightedGroupChangePercent,
+	ETF_GROUP_NAME,
+	layoutTreemapTiles,
+	medianOf,
+	OTHER_GROUP_NAME,
+	resolveTileAreaWeights,
+	sectorGroupNameFor,
+	type PositionedTile,
+	type TreemapLayoutOptions
+} from './layoutTreemapTiles';
+
+const LAYOUT_OPTIONS: TreemapLayoutOptions = {
+	width: 1200,
+	height: 800,
+	groupHeaderHeight: 20,
+	groupGap: 4,
+	tileGap: 2,
+	minimumHeaderGroupWidth: 64
+};
+
+const mixedBoard = [
+	buildProfile({
+		instrument_id: 'XNAS:AAPL',
+		sector: 'Information Technology',
+		market_cap_usd: 4e12
+	}),
+	buildProfile({
+		instrument_id: 'XNAS:MSFT',
+		sector: 'Information Technology',
+		market_cap_usd: 3e12
+	}),
+	buildProfile({ instrument_id: 'XNYS:JPM', sector: 'Financials', market_cap_usd: 8e11 }),
+	buildProfile({ instrument_id: 'XTAE:LUMI', sector: 'Financials', market_cap_usd: 3e10 }),
+	buildProfile({
+		instrument_id: 'ARCX:SPY',
+		instrument_type: 'etf',
+		sector: null,
+		market_cap_usd: null
+	}),
+	buildProfile({ instrument_id: 'XNAS:ZZZ', sector: null, market_cap_usd: 5e10 })
+];
+
+function areaOf(tile: PositionedTile): number {
+	return tile.width * tile.height;
+}
+
+function tileFor(tiles: PositionedTile[], instrumentId: string): PositionedTile {
+	const tile = tiles.find((candidate) => candidate.instrumentId === instrumentId);
+	if (!tile) throw new Error(`no tile for ${instrumentId}`);
+	return tile;
+}
+
+describe('sectorGroupNameFor', () => {
+	it('puts ETFs and funds in their own group and sectorless stocks in Other', () => {
+		expect(sectorGroupNameFor({ instrument_type: 'etf', sector: null })).toBe(ETF_GROUP_NAME);
+		expect(sectorGroupNameFor({ instrument_type: 'fund', sector: 'Financials' })).toBe(
+			ETF_GROUP_NAME
+		);
+		expect(sectorGroupNameFor({ instrument_type: 'stock', sector: null })).toBe(OTHER_GROUP_NAME);
+		expect(sectorGroupNameFor({ instrument_type: 'stock', sector: 'Energy' })).toBe('Energy');
+	});
+});
+
+describe('medianOf', () => {
+	it('takes the middle value, or the mean of the two middle values', () => {
+		expect(medianOf([5, 1, 3])).toBe(3);
+		expect(medianOf([4, 1, 3, 2])).toBe(2.5);
+	});
+});
+
+describe('resolveTileAreaWeights', () => {
+	it('sizes known market caps as themselves and unknown ones at the board median, marked estimated', () => {
+		const weights = resolveTileAreaWeights(mixedBoard);
+		expect(weights.get('XNAS:AAPL')).toEqual({ areaWeight: 4e12, sizeEstimated: false });
+		// Known caps: 4e12, 3e12, 8e11, 3e10, 5e10, median 8e11.
+		expect(weights.get('ARCX:SPY')).toEqual({ areaWeight: 8e11, sizeEstimated: true });
+	});
+
+	it('treats zero, negative and non-finite caps as unknown', () => {
+		const weights = resolveTileAreaWeights([
+			buildProfile({ instrument_id: 'XNAS:AAA', market_cap_usd: 100 }),
+			buildProfile({ instrument_id: 'XNAS:BBB', market_cap_usd: 0 }),
+			buildProfile({ instrument_id: 'XNAS:CCC', market_cap_usd: Number.NaN })
+		]);
+		expect(weights.get('XNAS:BBB')).toEqual({ areaWeight: 100, sizeEstimated: true });
+		expect(weights.get('XNAS:CCC')).toEqual({ areaWeight: 100, sizeEstimated: true });
+	});
+
+	it('gives every tile the same weight when no market cap is known', () => {
+		const weights = resolveTileAreaWeights([
+			buildProfile({ instrument_id: 'ARCX:SPY', market_cap_usd: null }),
+			buildProfile({ instrument_id: 'XNAS:QQQ', market_cap_usd: null })
+		]);
+		expect([...weights.values()]).toEqual([
+			{ areaWeight: 1, sizeEstimated: true },
+			{ areaWeight: 1, sizeEstimated: true }
+		]);
+	});
+});
+
+describe('layoutTreemapTiles', () => {
+	it('places every instrument exactly once, inside the board, without overlaps', () => {
+		const { tiles } = layoutTreemapTiles(mixedBoard, LAYOUT_OPTIONS);
+		expect(tiles.map((tile) => tile.instrumentId).sort()).toEqual(
+			mixedBoard.map((profile) => profile.instrument_id).sort()
+		);
+		for (const tile of tiles) {
+			expect(tile.x).toBeGreaterThanOrEqual(0);
+			expect(tile.y).toBeGreaterThanOrEqual(0);
+			expect(tile.x + tile.width).toBeLessThanOrEqual(LAYOUT_OPTIONS.width);
+			expect(tile.y + tile.height).toBeLessThanOrEqual(LAYOUT_OPTIONS.height);
+		}
+		for (const first of tiles) {
+			for (const second of tiles) {
+				if (first === second) continue;
+				const overlapWidth =
+					Math.min(first.x + first.width, second.x + second.width) - Math.max(first.x, second.x);
+				const overlapHeight =
+					Math.min(first.y + first.height, second.y + second.height) - Math.max(first.y, second.y);
+				expect(overlapWidth > 0 && overlapHeight > 0).toBe(false);
+			}
+		}
+	});
+
+	it('groups tiles by sector, with ETFs and sectorless stocks in their own groups', () => {
+		const { tiles, groups } = layoutTreemapTiles(mixedBoard, LAYOUT_OPTIONS);
+		expect(groups.map((group) => group.groupName).sort()).toEqual(
+			['Financials', 'Information Technology', ETF_GROUP_NAME, OTHER_GROUP_NAME].sort()
+		);
+		expect(tileFor(tiles, 'ARCX:SPY').groupName).toBe(ETF_GROUP_NAME);
+		expect(tileFor(tiles, 'XNAS:ZZZ').groupName).toBe(OTHER_GROUP_NAME);
+		const financials = groups.find((group) => group.groupName === 'Financials');
+		expect(financials?.members.map((member) => member.instrumentId).sort()).toEqual([
+			'XNYS:JPM',
+			'XTAE:LUMI'
+		]);
+	});
+
+	it('makes tile area proportional to market cap', () => {
+		const { tiles } = layoutTreemapTiles(mixedBoard, LAYOUT_OPTIONS);
+		const appleToMicrosoft =
+			areaOf(tileFor(tiles, 'XNAS:AAPL')) / areaOf(tileFor(tiles, 'XNAS:MSFT'));
+		// Gaps, headers and pixel rounding blur the ratio slightly; 4:3 must still hold closely.
+		expect(appleToMicrosoft).toBeGreaterThan(1.2);
+		expect(appleToMicrosoft).toBeLessThan(1.45);
+	});
+
+	it('sizes an unknown market cap like the board median and reports it as estimated', () => {
+		const { tiles } = layoutTreemapTiles(mixedBoard, LAYOUT_OPTIONS);
+		const etfTile = tileFor(tiles, 'ARCX:SPY');
+		expect(etfTile.sizeEstimated).toBe(true);
+		expect(tileFor(tiles, 'XNAS:AAPL').sizeEstimated).toBe(false);
+		// Median is JPM's 8e11, so SPY's tile is about JPM's size.
+		const ratio = areaOf(etfTile) / areaOf(tileFor(tiles, 'XNYS:JPM'));
+		expect(ratio).toBeGreaterThan(0.75);
+		expect(ratio).toBeLessThan(1.35);
+	});
+
+	it('is deterministic and keeps board order for equal sizes', () => {
+		const equalBoard = ['XNAS:AAA', 'XNAS:BBB', 'XNAS:CCC', 'XNAS:DDD'].map((instrumentId) =>
+			buildProfile({ instrument_id: instrumentId, market_cap_usd: 1e9 })
+		);
+		const first = layoutTreemapTiles(equalBoard, LAYOUT_OPTIONS);
+		const second = layoutTreemapTiles(equalBoard, LAYOUT_OPTIONS);
+		expect(second).toEqual(first);
+		expect(first.tiles.map((tile) => tile.instrumentId)).toEqual([
+			'XNAS:AAA',
+			'XNAS:BBB',
+			'XNAS:CCC',
+			'XNAS:DDD'
+		]);
+	});
+
+	it('gives headers only to groups with room for one', () => {
+		const lopsidedBoard = [
+			buildProfile({
+				instrument_id: 'XNAS:BIG',
+				sector: 'Information Technology',
+				market_cap_usd: 4e12
+			}),
+			buildProfile({ instrument_id: 'XTAE:TINY', sector: 'Real Estate', market_cap_usd: 1e9 })
+		];
+		const { groups } = layoutTreemapTiles(lopsidedBoard, LAYOUT_OPTIONS);
+		const headerByGroup = Object.fromEntries(
+			groups.map((group) => [group.groupName, group.headerVisible])
+		);
+		expect(headerByGroup).toEqual({ 'Information Technology': true, 'Real Estate': false });
+	});
+
+	it('lays out nothing for an empty board or an unmeasured area', () => {
+		expect(layoutTreemapTiles([], LAYOUT_OPTIONS)).toEqual({ tiles: [], groups: [] });
+		expect(layoutTreemapTiles(mixedBoard, { ...LAYOUT_OPTIONS, width: 0 })).toEqual({
+			tiles: [],
+			groups: []
+		});
+	});
+
+	it('lays out 200 tiles quickly enough to run on every board change', () => {
+		const largeBoard = Array.from({ length: 200 }, (_, index) =>
+			buildProfile({
+				instrument_id: `XNAS:T${index}`,
+				sector: `Sector ${index % 11}`,
+				market_cap_usd: 1e9 * (1 + ((index * 7919) % 4000))
+			})
+		);
+		const startedAt = performance.now();
+		const { tiles } = layoutTreemapTiles(largeBoard, LAYOUT_OPTIONS);
+		expect(tiles).toHaveLength(200);
+		expect(performance.now() - startedAt).toBeLessThan(50);
+	});
+});
+
+describe('computeWeightedGroupChangePercent', () => {
+	it('weights each member by its area weight and skips members without a price', () => {
+		expect(
+			computeWeightedGroupChangePercent([
+				{ areaWeight: 3, changePercent: 2 },
+				{ areaWeight: 1, changePercent: -2 },
+				{ areaWeight: 100, changePercent: undefined }
+			])
+		).toBe(1);
+	});
+
+	it('is null until some member has a price', () => {
+		expect(
+			computeWeightedGroupChangePercent([{ areaWeight: 1, changePercent: undefined }])
+		).toBeNull();
+	});
+});

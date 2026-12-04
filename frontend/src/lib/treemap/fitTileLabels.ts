@@ -1,0 +1,137 @@
+/**
+ * Which labels a tile can show, and at what size (ADR 0008): ticker, then change, on every tile
+ * big enough to hold them; name and price as space allows; font size scales with tile size
+ * between a minimum and a maximum; text is never rotated. Tiles too small for the ticker show
+ * no text; hovering or focusing them shows the tooltip.
+ *
+ * Text widths are estimated from character counts rather than measured, so fitting costs no
+ * DOM reads (a layout pass for 200 tiles would blow the re-layout budget). The estimates are
+ * deliberately generous; CSS clips with an ellipsis as a backstop.
+ */
+
+/** Inner padding between the tile edge and its text. */
+export const TILE_TEXT_PADDING_PX = 4;
+/** Smallest ticker worth showing; below this a tile shows no text. */
+export const MINIMUM_TICKER_FONT_PX = 11;
+export const MAXIMUM_TICKER_FONT_PX = 34;
+/** Change, status, price and name text. 10 px is the floor for legible digits. */
+export const MINIMUM_DETAIL_FONT_PX = 10;
+export const MAXIMUM_DETAIL_FONT_PX = 20;
+
+/** Average advance of one character, as a fraction of the font size. */
+const TICKER_CHARACTER_WIDTH_EM = 0.68; // bold capitals
+const DIGIT_CHARACTER_WIDTH_EM = 0.6; // tabular digits and signs
+const NAME_CHARACTER_WIDTH_EM = 0.55; // mixed-case words
+const LINE_HEIGHT_EM = 1.2;
+/** The status badge has its own padding and a little vertical breathing room. */
+const STATUS_BADGE_HORIZONTAL_PADDING_PX = 8;
+const STATUS_BADGE_LINE_HEIGHT_EM = 1.5;
+/** A name is only worth showing if at least this many characters fit before the ellipsis. */
+const MINIMUM_VISIBLE_NAME_CHARACTERS = 6;
+/** The session icon sits after the ticker: roughly one em wide plus a gap. */
+const SESSION_ICON_WIDTH_EM = 1.25;
+
+export interface TileLabelInputs {
+	width: number;
+	height: number;
+	tickerLength: number;
+	/** Characters in the formatted change, for example 6 for `+1.23%`. */
+	changeTextLength: number;
+	/** Characters in the formatted price, for example 7 for `$285.20`. */
+	priceTextLength: number;
+	/** Characters in the status badge (`Delayed 15m`), or 0 when the tile has no badge. */
+	statusBadgeLength: number;
+	/** Whether the tile's session has an icon (pre-market, post-market, overnight). */
+	hasSessionIcon: boolean;
+}
+
+export interface TileLabelFit {
+	tickerFontPx: number;
+	detailFontPx: number;
+	showTicker: boolean;
+	showSessionIcon: boolean;
+	showChange: boolean;
+	showStatusBadge: boolean;
+	showPrice: boolean;
+	showName: boolean;
+}
+
+const NOTHING_FITS: Omit<TileLabelFit, 'tickerFontPx' | 'detailFontPx'> = {
+	showTicker: false,
+	showSessionIcon: false,
+	showChange: false,
+	showStatusBadge: false,
+	showPrice: false,
+	showName: false
+};
+
+function clamp(value: number, minimum: number, maximum: number): number {
+	return Math.min(maximum, Math.max(minimum, value));
+}
+
+/**
+ * Decide the labels for one tile.
+ *
+ * Lines are added in priority order (ticker, change, status badge, price, name) and fitting
+ * stops at the first line that does not fit. So a price never appears without the badge that
+ * says it is delayed or stale: the most live-looking number is only shown with its caveat.
+ */
+export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
+	const innerWidth = inputs.width - 2 * TILE_TEXT_PADDING_PX;
+	const innerHeight = inputs.height - 2 * TILE_TEXT_PADDING_PX;
+	const tickerFontPx = clamp(
+		Math.min(
+			innerWidth / Math.max(1, inputs.tickerLength * TICKER_CHARACTER_WIDTH_EM),
+			innerHeight * 0.36,
+			Math.sqrt(inputs.width * inputs.height) * 0.16
+		),
+		MINIMUM_TICKER_FONT_PX,
+		MAXIMUM_TICKER_FONT_PX
+	);
+	const detailFontPx = clamp(tickerFontPx * 0.72, MINIMUM_DETAIL_FONT_PX, MAXIMUM_DETAIL_FONT_PX);
+	const fit: TileLabelFit = { tickerFontPx, detailFontPx, ...NOTHING_FITS };
+
+	const tickerWidth = inputs.tickerLength * TICKER_CHARACTER_WIDTH_EM * tickerFontPx;
+	const tickerLineHeight = tickerFontPx * LINE_HEIGHT_EM;
+	if (tickerWidth > innerWidth || tickerLineHeight > innerHeight) return fit;
+	fit.showTicker = true;
+	fit.showSessionIcon =
+		inputs.hasSessionIcon && tickerWidth + SESSION_ICON_WIDTH_EM * tickerFontPx <= innerWidth;
+	let usedHeight = tickerLineHeight;
+
+	const detailLineHeight = detailFontPx * LINE_HEIGHT_EM;
+	const fitsLine = (textWidth: number, lineHeight: number) =>
+		textWidth <= innerWidth && usedHeight + lineHeight <= innerHeight;
+
+	if (
+		!fitsLine(inputs.changeTextLength * DIGIT_CHARACTER_WIDTH_EM * detailFontPx, detailLineHeight)
+	) {
+		return fit;
+	}
+	fit.showChange = true;
+	usedHeight += detailLineHeight;
+
+	if (inputs.statusBadgeLength > 0) {
+		const badgeWidth =
+			inputs.statusBadgeLength * NAME_CHARACTER_WIDTH_EM * detailFontPx +
+			STATUS_BADGE_HORIZONTAL_PADDING_PX;
+		const badgeLineHeight = detailFontPx * STATUS_BADGE_LINE_HEIGHT_EM;
+		if (!fitsLine(badgeWidth, badgeLineHeight)) return fit;
+		fit.showStatusBadge = true;
+		usedHeight += badgeLineHeight;
+	}
+
+	if (
+		!fitsLine(inputs.priceTextLength * DIGIT_CHARACTER_WIDTH_EM * detailFontPx, detailLineHeight)
+	) {
+		return fit;
+	}
+	fit.showPrice = true;
+	usedHeight += detailLineHeight;
+
+	fit.showName = fitsLine(
+		MINIMUM_VISIBLE_NAME_CHARACTERS * NAME_CHARACTER_WIDTH_EM * detailFontPx,
+		detailLineHeight
+	);
+	return fit;
+}
