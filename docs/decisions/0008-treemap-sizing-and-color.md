@@ -1,6 +1,6 @@
 # 0008. Treemap views, sizing and color
 
-- Status: Accepted
+- Status: Accepted (amended 2026-12-04)
 - Date: 2026-12-03
 - Deciders: owner, lead, frontend engineer
 
@@ -87,3 +87,18 @@ The baseline for change % is defined in [market sessions](../domain/market-sessi
   has to be mapped onto it. Finding a free sector source for TASE is part of the M1 spike.
 - Equal view needs a minimum readable tile size on small screens; the frontend engineer sets it
   during the first build.
+
+## Amendment (2026-12-04): color before the first extended-hours trade
+
+The free-source spike ([ADR 0012](0012-free-tier-source-matrix.md)) measured that most US
+stocks have no trade for long stretches of the extended sessions, especially on free data.
+Under the original table, such a tile measures its unchanged price against the close it
+equals and shows a neutral 0.00% all evening. The owner decided that **until an instrument
+trades after the most recent regular close, its tile shows the most recent regular
+session's move** (dimmed, with the session's icon); once it trades, the color switches to
+the move since the close, as before. The tooltip always shows both moves. The rule and its
+table: [market sessions](../domain/market-sessions.md#change--and-its-baseline).
+
+Clarified the same day: a tile's session (dimming and icon) is the session its market is in
+**now**, not the session its last price came from; the age of that price is shown by the
+staleness marker.
