@@ -32,8 +32,11 @@ describe('fitSectorHeader', () => {
 
 	it('drops the change rather than squeeze the name to a letter', () => {
 		expect(
+			fitSectorHeader({ width: 70, name: 'Financials', changeTextLength: 7, fontPx: 13 })
+		).toEqual({ label: 'Financials', showChange: false });
+		expect(
 			fitSectorHeader({ width: 85, name: 'Health Care', changeTextLength: 7, fontPx: 13 })
-		).toEqual({ label: 'Health Care', showChange: false });
+		).toEqual({ label: 'Health', showChange: false });
 	});
 
 	it('has no change to show before the first quotes arrive', () => {

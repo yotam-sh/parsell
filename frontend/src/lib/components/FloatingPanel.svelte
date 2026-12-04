@@ -65,7 +65,8 @@ measured after render, so the panel never covers the point it belongs to and nev
 		z-index: 20;
 		max-width: min(22rem, calc(100vw - 16px));
 		padding: 0.8rem 0.95rem 0.85rem;
-		border: 1px solid var(--panel-border-color);
+		/* A lighter edge than other panels: it sits over bright tiles, not over the page. */
+		border: 1px solid #3b3f46;
 		border-radius: 12px;
 		background: var(--raised-background-color);
 		color: var(--text-color);

@@ -42,15 +42,15 @@ from the same scale as tiles. Which markets are open is said in the board's head
 	<span class="legend-item"><SessionIcon session="overnight" /> Overnight</span>
 	<span class="legend-item">
 		<span class="cue-swatch corner-mark-swatch" aria-hidden="true"></span>
-		Delayed by its source, or End of day: only the last official close
+		Delayed, or End of day (last close)
 	</span>
 	<span class="legend-item">
 		<span class="cue-swatch dashed-edge-swatch" aria-hidden="true"></span>
-		Stale: no new price for longer than expected
+		Stale: price overdue
 	</span>
 	<span class="legend-item">
 		<span class="asterisk" aria-hidden="true">*</span>
-		Sector mixes open and closed markets; closed ones count their last session
+		Sector mixes open and closed markets
 	</span>
 </div>
 
@@ -59,7 +59,7 @@ from the same scale as tiles. Which markets are open is said in the board's head
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.45rem 1.25rem;
+		gap: 0.45rem 0.9rem;
 		font-size: 0.75rem;
 		line-height: 1.3;
 		color: var(--text-muted-color);
@@ -78,7 +78,7 @@ from the same scale as tiles. Which markets are open is said in the board's head
 	}
 
 	.scale-bar {
-		width: 7.5rem;
+		width: 6.5rem;
 		height: 0.5rem;
 		border-radius: 999px;
 		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);

@@ -45,12 +45,12 @@ export const MINIMUM_STATUS_CORNER_MARK_PX = 5;
 export const MAXIMUM_STATUS_CORNER_MARK_PX = 14;
 const STATUS_CORNER_MARK_SIDE_FRACTION = 0.25;
 /**
- * A name is only worth showing whole or with at least this many characters before the
- * ellipsis ("NVIDIA Corp..." reads as noise; "NVIDIA Corporati..." still names the company).
+ * Room a name needs when its length is unknown. With a known length, a name shows only whole:
+ * a cut name ("NVIDIA Corp...") reads as noise, and the tooltip always has it.
  */
 const MINIMUM_VISIBLE_NAME_CHARACTERS = 12;
-/** The session icon sits after the ticker: 0.62 em wide plus a 0.3 em gap, rounded up. */
-const SESSION_ICON_WIDTH_EM = 1;
+/** The session icon sits after the ticker: 0.75 em wide plus a 0.3 em gap. */
+const SESSION_ICON_WIDTH_EM = 1.05;
 
 export interface TileLabelInputs {
 	width: number;
@@ -66,7 +66,7 @@ export interface TileLabelInputs {
 	hasSessionIcon: boolean;
 	/** Whether the tile's price status needs a cue (delayed, end of day, stale). */
 	hasStatusCue: boolean;
-	/** Characters in the company name; a short name only needs room for itself. */
+	/** Characters in the company name; when given, the name shows only if it fits whole. */
 	nameLength?: number;
 }
 
@@ -179,10 +179,7 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	fit.showPrice = true;
 	usedHeight += detailLineHeight;
 
-	const nameCharactersNeeded = Math.min(
-		inputs.nameLength ?? MINIMUM_VISIBLE_NAME_CHARACTERS,
-		MINIMUM_VISIBLE_NAME_CHARACTERS
-	);
+	const nameCharactersNeeded = inputs.nameLength ?? MINIMUM_VISIBLE_NAME_CHARACTERS;
 	fit.showName = fitsLine(
 		nameCharactersNeeded * NAME_CHARACTER_WIDTH_EM * detailFontPx,
 		detailLineHeight
