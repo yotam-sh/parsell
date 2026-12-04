@@ -71,17 +71,31 @@ the local clock.
 
 ## Call budgets per run
 
-Each script enforces its own token bucket and run cap (`ProviderBudget`). Two scripts
-running at once each hold their own bucket, so the caps below are set so that any two
-together stay under the published limit.
+Each script enforces its own token bucket and run cap per provider (`ProviderBudget`).
+**Sizing rule:** a bucket that starts full can spend its whole burst and then a full window
+of refill inside one rate-limit window, so burst + refill per window must stay within the
+published limit. `ProviderBudget` checks this when it is built, for every provider that
+publishes a limit. The table shows that worst case for one script.
 
-| Provider | Published free limit | Freshness run cap | Probe run cap |
+**Run the REST scripts one at a time.** The rule holds per script: the freshness script and
+the probe each hold their own buckets, and together they could reach 96 Finnhub calls in a
+minute against a limit of 60. To run them at the same time on the same keys, first halve
+every bucket's burst and refill in both scripts. The WebSocket script makes no REST calls
+(one stream connection), so it can run alongside either.
+
+| Provider | Published free limit | Freshness: burst + refill per window (run cap) | Probe: burst + refill per window (run cap) |
 |---|---|---|---|
-| Finnhub | 60/min, 30/s | 50/min, 260 per run | 30/min, 30 per run |
-| Twelve Data Basic | 8 credits/min, 800/day | 7/min, 70 per run | 3/min, 14 per run |
-| Tiingo free | 50/hour, 1,000/day, 500 symbols/month | 40/hour, 14 per run | 20/hour, 10 per run |
-| Yahoo (unofficial; opt-in only) | none published | 6 per run | 4 per run |
-| Pyth Hermes | API key required since 2026-08-26 | 4 per run | none |
+| Finnhub REST | 60/min, 30/s | 6 + 50 = 56 a minute (260 per run) | 10 + 30 = 40 a minute (30 per run) |
+| Twelve Data Basic | 8 credits/min, 800/day | 2 + 5 = 7 a minute (70 per run) | 3 + 3 = 6 a minute (14 per run) |
+| Tiingo free | 50/hour, 1,000/day, 500 symbols/month | 5 + 40 = 45 an hour (14 per run) | 3 + 20 = 23 an hour (10 per run) |
+| Yahoo (unofficial; opt-in only) | none published | 2 + 6 a minute (6 per run) | 2 + 6 a minute (4 per run) |
+| Pyth Hermes | API key required since 2026-08-26 | 5 + 60 a minute (4 per run) | not called |
+
+Run caps keep each run far below the daily limits (Twelve Data 70 + 14 of 800, Tiingo
+14 + 10 of 1,000). The runs of 2026-12-03 used larger freshness buckets (Finnhub 30 + 50,
+Twelve Data 8 + 7) that broke the sizing rule; the polling schedules kept them under the
+limits anyway (worst 60-second windows in the ledger: Finnhub 26 calls, Twelve Data 7
+credits; no HTTP 429), and the buckets were resized after review.
 
 ## Measuring the sessions this spike could not observe
 

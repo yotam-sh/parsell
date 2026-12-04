@@ -8,8 +8,10 @@ questions, not freshness questions.
 Requests that carry a key never follow redirects (see `get_json_within_budget`); only the
 keyless Bank of Israel and Yahoo requests do.
 
-The Twelve Data and Tiingo budgets here are deliberately lower than the published limits,
-because the freshness sampler may be running at the same time on the same keys.
+Each budget keeps this script alone within the published limit: burst plus one window of
+refill stays at or under it (the sizing rule in `spike_common.ProviderBudget`). Two scripts
+on the same key hold separate buckets, so do not run this at the same time as the freshness
+script (README, "Call budgets per run").
 
 Usage (from this directory, as in README.md):
     uv run --no-project --python 3.14 --with httpx python probe_search_profiles_fx.py \
@@ -78,9 +80,15 @@ class CoverageProbe:
         # needs only those providers' keys (`run_probes` checks them before starting).
         self._client = client
         self._api_keys = api_keys
-        self.finnhub_budget = ProviderBudget("finnhub", 10, 30 / 60, 30)
-        self.twelve_data_budget = ProviderBudget("twelve_data", 3, 3 / 60, 14)
-        self.tiingo_budget = ProviderBudget("tiingo", 3, 20 / 3600, 10)
+        # Burst plus one window of refill, against the published limit: Finnhub 10 + 30 = 40
+        # of 60 a minute, Twelve Data 3 + 3 = 6 of 8 a minute, Tiingo 3 + 20 = 23 of 50 an
+        # hour. Construction checks the rule (ProviderBudget).
+        self.finnhub_budget = ProviderBudget("finnhub", 10, 30 / 60, 30, published_limit=60, limit_window_seconds=60)
+        self.twelve_data_budget = ProviderBudget(
+            "twelve_data", 3, 3 / 60, 14, published_limit=8, limit_window_seconds=60
+        )
+        self.tiingo_budget = ProviderBudget("tiingo", 3, 20 / 3600, 10, published_limit=50, limit_window_seconds=3600)
+        # Yahoo (opt-in only) and the Bank of Israel publish no rate limit.
         self.yahoo_budget = ProviderBudget("yahoo", 2, 1 / 10, 4)
         self.bank_of_israel_budget = ProviderBudget("bank_of_israel", 2, 1, 3)
 

@@ -118,19 +118,33 @@ Option A **without Yahoo** (owner decision 1 below), with the matrix below. "Fre
   symbols per key (documented by third parties; the limit itself was not tested). The first
   50 symbols of the watch set, ranked by number of viewers, get stream slots. The adapter
   keeps the latest trade per symbol and takes the baseline close from `/quote` (`pc`).
-- **Overflow in the regular session:** Finnhub `/quote` in a round robin within 50 calls a
-  minute, leaving 10 a minute for search and profiles. With N overflow symbols, each
-  refreshes about every N/50 minutes; tiles show their age rather than pretend.
+- **Overflow in the regular session:** Finnhub `/quote` in a round robin of up to 40 calls
+  a minute; search and profiles take the other 10 of Finnhub's sustained 50 (token buckets
+  below). With N overflow symbols, each refreshes about every N/40 minutes; tiles show their
+  age rather than pretend.
 - **Overflow in pre-market:** Finnhub `/quote` does not move outside regular hours
   (measured in pre-market and post-market), so overflow symbols use one Tiingo `/iex` request
-  for all of them every 75 seconds (48 an hour, under the 50-an-hour limit), within Tiingo's
-  500 unique symbols a month. IEX-only prices are often minutes old; `priced_at` makes that
-  visible. In post-market Tiingo showed no IEX trade after 16:09 New York, so it adds nothing
-  there.
-- **Token buckets** per [ADR 0003](0003-market-data-provider-adapters.md), configured as:
-  Finnhub 55 a minute (REST); Twelve Data 8 credits a minute and 800 a day; Tiingo 50 an
-  hour, 1,000 a day and 500 symbols a month. Tiingo prices are held in memory only, because
-  the free plan's terms reportedly forbid persistent storage.
+  for all of them every 90 seconds (40 an hour; with the bucket's burst of 5, at most 45 in
+  any hour against the limit of 50), within Tiingo's 500 unique symbols a month. IEX-only
+  prices are often minutes old; `priced_at` makes that visible. In post-market Tiingo showed
+  no IEX trade after 16:09 New York, so it adds nothing there.
+- **Token buckets** per [ADR 0003](0003-market-data-provider-adapters.md): one bucket per
+  published limit, and a call takes tokens from every bucket of its provider. **Sizing
+  rule:** a bucket that starts full can spend its whole burst and then a full window of
+  refill inside one window, so **burst + refill rate × window must stay within the published
+  limit**; Parsell keeps about 10% below it, because network jitter can shift calls between
+  the vendor's windows. The rule holds only if one set of buckets guards each key: the
+  buckets live in the single `QuoteService` process, and a second backend worker or instance
+  on the same keys would need shared buckets or halved sizes. Configured as:
+  - Finnhub REST (60 a minute): refill 50 a minute, burst 5, so at most 55 in any minute.
+    Of the 50, the `/quote` round robin takes up to 40 and search and profiles 10.
+  - Twelve Data (8 credits a minute, 800 a day): refill 5 a minute with burst 2 (at most 7
+    in any minute); refill 680 a day with burst 40 (at most 720 in any 24 hours).
+  - Tiingo (50 an hour, 1,000 a day): refill 40 an hour with burst 5 (at most 45 in any
+    hour); refill 850 a day with burst 50 (at most 900 in any 24 hours). Its 500 unique
+    symbols a month is a count, not a rate: the adapter tracks the distinct symbols requested
+    this month and stops adding new ones at 450. Tiingo prices are held in memory only,
+    because the free plan's terms reportedly forbid persistent storage.
 - **The stream is real-time but partial.** Its trades arrive within a second of their
   timestamps, yet in pre-market it carried a fraction of the market's trades (24 Apple trades
   in 17 minutes; none for TEVA, CKX or CIZN). So `REAL_TIME` describes its delay, not its

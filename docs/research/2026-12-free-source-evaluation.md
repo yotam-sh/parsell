@@ -72,7 +72,12 @@ Scripts and rerun instructions: [`spikes/2026-12-free-market-data/`](../../spike
   US post-market 21:41 to 21:56 UTC (16:41 to 16:56 New York). The post-market run used
   60-second ticks to save quota, and the local clock then read +0.68 s against NTP.
 - **Budgets.** Every call passes a per-provider token bucket with a run cap and is written to
-  a ledger. Keys travel in headers, never in URLs, and every output line is redacted.
+  a ledger. Keys travel in headers, never in URLs, and every output line is redacted. As first
+  sized, the freshness script's Finnhub and Twelve Data buckets allowed a burst plus a minute
+  of refill above the per-minute limit (80 against 60, 15 against 8), so the buckets alone
+  did not guarantee the limits; the polling schedules did (see "Quota used"). The buckets
+  were resized after review so that burst plus one window of refill stays within each
+  published limit.
 - **Not done, by instruction:** no account registration, no terms accepted, no purchases.
   Yahoo was limited to a handful of requests.
 
@@ -253,6 +258,9 @@ The vendors' own meters agree with the published limits **[measured from respons
 headers]**: Finnhub sends `x-ratelimit-limit: 60` (per minute) on every call; Twelve Data
 sends `api-credits-used` and `api-credits-left` per one-minute window summing to 8, and
 `api-credits-request: 1` for `/quote`. No call was refused for rate reasons (no HTTP 429).
+The busiest sliding windows in the ledger **[measured]**: Finnhub 26 calls in 60 seconds
+(limit 60), Twelve Data 7 credits in 60 seconds (limit 8), Tiingo 23 calls in an hour
+(limit 50).
 
 ## Not measured, and how to measure it
 
@@ -267,7 +275,7 @@ sends `api-credits-used` and `api-credits-left` per one-minute window summing to
 | Composition of Finnhub's free stream | Finnhub does not document which venues the free stream carries | Compare a day's stream trade count and volume per symbol with the consolidated volume from a licensed source |
 | Finnhub at its 50-symbol stream limit | Only 7 symbols were subscribed | Subscribe 50 symbols and then a 51st; record whether the 51st is refused or silently dropped |
 | Meaning of Finnhub trade condition codes (`1`, `8`, `24`, `41`) | Finnhub's code table is linked from its docs as a separate document that could not be read here | Read the table linked from [Finnhub's WebSocket docs](https://finnhub.io/docs/api/websocket-trades); then check whether extended-hours trades are flagged |
-| Rate-limit behaviour when exceeded (HTTP 429 handling, penalties) | The budgets kept every provider under its limit by design | A deliberate test against a throwaway key, if ever needed |
+| Rate-limit behaviour when exceeded (HTTP 429 handling, penalties) | The polling schedules stayed under every limit (busiest windows above); the buckets as first sized would not have guaranteed it | A deliberate test against a throwaway key, if ever needed |
 
 ## Sources
 
