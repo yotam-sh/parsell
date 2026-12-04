@@ -1,0 +1,700 @@
+{
+  "components": {
+    "schemas": {
+      "Board": {
+        "description": "A titled, ordered set of instruments and the view to show them in.",
+        "properties": {
+          "instruments": {
+            "description": "In board order: the order the owner added them. The Equal view keeps this order.",
+            "items": {
+              "$ref": "#/components/schemas/InstrumentProfile"
+            },
+            "title": "Instruments",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "view": {
+            "$ref": "#/components/schemas/BoardView"
+          }
+        },
+        "required": [
+          "title",
+          "view",
+          "instruments"
+        ],
+        "title": "Board",
+        "type": "object"
+      },
+      "BoardView": {
+        "description": "The two ways a board can be shown, chosen with one switch (ADR 0008).",
+        "enum": [
+          "by_sector",
+          "equal"
+        ],
+        "title": "BoardView",
+        "type": "string"
+      },
+      "DataMode": {
+        "description": "Where market data comes from (ADR 0003).",
+        "enum": [
+          "fixtures",
+          "live"
+        ],
+        "title": "DataMode",
+        "type": "string"
+      },
+      "Freshness": {
+        "description": "How old a price is by design of its source (not whether it is stale right now).",
+        "enum": [
+          "real_time",
+          "delayed",
+          "end_of_day"
+        ],
+        "title": "Freshness",
+        "type": "string"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HealthStatus": {
+        "properties": {
+          "data_mode": {
+            "$ref": "#/components/schemas/DataMode"
+          },
+          "status": {
+            "const": "ok",
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "version",
+          "data_mode"
+        ],
+        "title": "HealthStatus",
+        "type": "object"
+      },
+      "InstrumentMatch": {
+        "description": "One result of a symbol search: enough to show it in a list and add it to a board.",
+        "properties": {
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "exchange_name": {
+            "title": "Exchange Name",
+            "type": "string"
+          },
+          "instrument_id": {
+            "pattern": "^[A-Z0-9]{4}:[A-Z0-9][A-Z0-9.\\-]{0,19}$",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "instrument_type": {
+            "$ref": "#/components/schemas/InstrumentType"
+          },
+          "market_identifier_code": {
+            "title": "Market Identifier Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "ticker",
+          "market_identifier_code",
+          "name",
+          "exchange_name",
+          "instrument_type",
+          "currency_code"
+        ],
+        "title": "InstrumentMatch",
+        "type": "object"
+      },
+      "InstrumentProfile": {
+        "description": "Descriptive data needed to place an instrument on the treemap.\n\nChanges slowly, so it is cached and refreshed daily rather than with every quote.",
+        "properties": {
+          "currency_code": {
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "exchange_name": {
+            "title": "Exchange Name",
+            "type": "string"
+          },
+          "instrument_id": {
+            "pattern": "^[A-Z0-9]{4}:[A-Z0-9][A-Z0-9.\\-]{0,19}$",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "instrument_type": {
+            "$ref": "#/components/schemas/InstrumentType"
+          },
+          "market_cap_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Market capitalization converted to US dollars, used only for tile area.\n``None`` when unknown (ETFs, data gaps): the tile then takes the board's median size.",
+            "title": "Market Cap Usd"
+          },
+          "market_identifier_code": {
+            "title": "Market Identifier Code",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sector": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sector in Parsell's single cross-exchange taxonomy; ``None`` for ETFs and funds.",
+            "title": "Sector"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "ticker",
+          "market_identifier_code",
+          "name",
+          "exchange_name",
+          "instrument_type",
+          "currency_code",
+          "sector",
+          "market_cap_usd"
+        ],
+        "title": "InstrumentProfile",
+        "type": "object"
+      },
+      "InstrumentType": {
+        "description": "What kind of security an instrument is. Decides how its tile is sized (ADR 0008).",
+        "enum": [
+          "stock",
+          "etf",
+          "fund"
+        ],
+        "title": "InstrumentType",
+        "type": "string"
+      },
+      "LiveErrorMessage": {
+        "description": "Server to client: the last client message could not be used.",
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "const": "error",
+            "default": "error",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "message"
+        ],
+        "title": "LiveErrorMessage",
+        "type": "object"
+      },
+      "LiveServerMessage": {
+        "discriminator": {
+          "mapping": {
+            "error": "#/components/schemas/LiveErrorMessage",
+            "snapshot": "#/components/schemas/QuoteSnapshotMessage",
+            "updates": "#/components/schemas/QuoteUpdatesMessage"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/QuoteSnapshotMessage"
+          },
+          {
+            "$ref": "#/components/schemas/QuoteUpdatesMessage"
+          },
+          {
+            "$ref": "#/components/schemas/LiveErrorMessage"
+          }
+        ]
+      },
+      "Quote": {
+        "description": "The latest known price of one instrument, with its session and freshness.",
+        "properties": {
+          "baseline_close": {
+            "description": "The close that ``change_percent`` is measured from; chosen per session as defined\nin docs/domain/market-sessions.md.",
+            "exclusiveMinimum": 0,
+            "title": "Baseline Close",
+            "type": "number"
+          },
+          "change_percent": {
+            "description": "Move from ``baseline_close`` to ``last_price``: the value that colors the tile.",
+            "readOnly": true,
+            "title": "Change Percent",
+            "type": "number"
+          },
+          "currency_code": {
+            "description": "ISO 4217 currency of ``last_price`` and ``baseline_close``.",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "delay_minutes": {
+            "description": "Designed delay of the source: 0 when real-time, the source's delay when delayed.",
+            "minimum": 0,
+            "title": "Delay Minutes",
+            "type": "integer"
+          },
+          "freshness": {
+            "$ref": "#/components/schemas/Freshness"
+          },
+          "instrument_id": {
+            "pattern": "^[A-Z0-9]{4}:[A-Z0-9][A-Z0-9.\\-]{0,19}$",
+            "title": "Instrument Id",
+            "type": "string"
+          },
+          "last_price": {
+            "description": "Latest price in major currency units (Tel Aviv agorot are converted to shekels).",
+            "exclusiveMinimum": 0,
+            "title": "Last Price",
+            "type": "number"
+          },
+          "priced_at": {
+            "description": "When the price was set at the venue (timezone-aware).",
+            "format": "date-time",
+            "title": "Priced At",
+            "type": "string"
+          },
+          "regular_session_change_percent": {
+            "description": "Move of the current or most recent regular session, shown in tooltips next to an\nextended-hours move.",
+            "title": "Regular Session Change Percent",
+            "type": "number"
+          },
+          "session": {
+            "$ref": "#/components/schemas/TradingSession"
+          },
+          "source_provider": {
+            "description": "Name of the provider adapter that produced the quote, for transparency.",
+            "title": "Source Provider",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instrument_id",
+          "last_price",
+          "currency_code",
+          "baseline_close",
+          "regular_session_change_percent",
+          "session",
+          "freshness",
+          "delay_minutes",
+          "priced_at",
+          "source_provider",
+          "change_percent"
+        ],
+        "title": "Quote",
+        "type": "object"
+      },
+      "QuoteSnapshotMessage": {
+        "description": "Server to client: latest quotes for a newly watched set, sent once per ``watch``.",
+        "properties": {
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/Quote"
+            },
+            "title": "Quotes",
+            "type": "array"
+          },
+          "type": {
+            "const": "snapshot",
+            "default": "snapshot",
+            "title": "Type",
+            "type": "string"
+          },
+          "unknown_instrument_ids": {
+            "description": "Requested identifiers the data source does not know (for example, delisted).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unknown Instrument Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "type",
+          "quotes",
+          "unknown_instrument_ids"
+        ],
+        "title": "QuoteSnapshotMessage",
+        "type": "object"
+      },
+      "QuoteUpdatesMessage": {
+        "description": "Server to client: quotes that changed since the previous message.",
+        "properties": {
+          "quotes": {
+            "items": {
+              "$ref": "#/components/schemas/Quote"
+            },
+            "title": "Quotes",
+            "type": "array"
+          },
+          "type": {
+            "const": "updates",
+            "default": "updates",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "quotes"
+        ],
+        "title": "QuoteUpdatesMessage",
+        "type": "object"
+      },
+      "TradingSession": {
+        "description": "The trading period a price comes from, per the instrument's own exchange.",
+        "enum": [
+          "pre_market",
+          "regular",
+          "post_market",
+          "overnight",
+          "closed"
+        ],
+        "title": "TradingSession",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "WatchInstrumentsMessage": {
+        "description": "Client to server: the complete set of instruments this page shows right now.",
+        "properties": {
+          "instrument_ids": {
+            "description": "At most 250 entries, duplicates included. An empty list watches nothing.",
+            "items": {
+              "pattern": "^[A-Z0-9]{4}:[A-Z0-9][A-Z0-9.\\-]{0,19}$",
+              "type": "string"
+            },
+            "maxItems": 250,
+            "title": "Instrument Ids",
+            "type": "array"
+          },
+          "type": {
+            "const": "watch",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "instrument_ids"
+        ],
+        "title": "WatchInstrumentsMessage",
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Market data, boards and live quotes for the Parsell treemap.",
+    "title": "Parsell API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/boards/example": {
+      "get": {
+        "description": "The board guests see on the homepage before customizing it.",
+        "operationId": "read_example_board_api_boards_example_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Board"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Example Board",
+        "tags": [
+          "boards"
+        ]
+      }
+    },
+    "/api/health": {
+      "get": {
+        "description": "Report that the app is up, its version, and where its market data comes from.",
+        "operationId": "read_health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthStatus"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Read Health",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/api/instruments/profiles": {
+      "get": {
+        "description": "Profiles (sector, market cap, ...) for the requested instruments, in request order.\n\nUnknown identifiers are left out of the response rather than failing the request.",
+        "operationId": "read_instrument_profiles_api_instruments_profiles_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter per instrument: ?ids=XNAS:AAPL&ids=XTAE:TEVA",
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "schema": {
+              "description": "Repeat the parameter per instrument: ?ids=XNAS:AAPL&ids=XTAE:TEVA",
+              "items": {
+                "pattern": "^[A-Z0-9]{4}:[A-Z0-9][A-Z0-9.\\-]{0,19}$",
+                "type": "string"
+              },
+              "maxItems": 200,
+              "minItems": 1,
+              "title": "Ids",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InstrumentProfile"
+                  },
+                  "title": "Response Read Instrument Profiles Api Instruments Profiles Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Instrument Profiles",
+        "tags": [
+          "instruments"
+        ]
+      }
+    },
+    "/api/instruments/search": {
+      "get": {
+        "description": "Find instruments across exchanges by ticker or company name, best matches first.",
+        "operationId": "search_instruments_api_instruments_search_get",
+        "parameters": [
+          {
+            "description": "Ticker or name.",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "description": "Ticker or name.",
+              "maxLength": 50,
+              "minLength": 1,
+              "title": "Query",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 25,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InstrumentMatch"
+                  },
+                  "title": "Response Search Instruments Api Instruments Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search Instruments",
+        "tags": [
+          "instruments"
+        ]
+      }
+    },
+    "/api/quotes": {
+      "get": {
+        "description": "Latest quote per requested instrument, in request order; unknown ones are left out.",
+        "operationId": "read_latest_quotes_api_quotes_get",
+        "parameters": [
+          {
+            "description": "Repeat the parameter per instrument: ?ids=XNAS:AAPL&ids=XTAE:TEVA",
+            "in": "query",
+            "name": "ids",
+            "required": true,
+            "schema": {
+              "description": "Repeat the parameter per instrument: ?ids=XNAS:AAPL&ids=XTAE:TEVA",
+              "items": {
+                "pattern": "^[A-Z0-9]{4}:[A-Z0-9][A-Z0-9.\\-]{0,19}$",
+                "type": "string"
+              },
+              "maxItems": 200,
+              "minItems": 1,
+              "title": "Ids",
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Quote"
+                  },
+                  "title": "Response Read Latest Quotes Api Quotes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Read Latest Quotes",
+        "tags": [
+          "quotes"
+        ]
+      }
+    }
+  }
+}
