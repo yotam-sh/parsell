@@ -4,6 +4,10 @@
  * between a minimum and a maximum; text is never rotated. Tiles too small for the ticker show
  * no text; hovering or focusing them shows the tooltip.
  *
+ * A tile whose price is not live (delayed, end of day, stale) also carries a status cue drawn on
+ * its edge, not in its text, so it survives tiles far too small for the status badge. The cue
+ * outranks every text line: a move that looks live is never shown without it.
+ *
  * Text widths are estimated from character counts rather than measured, so fitting costs no
  * DOM reads (a layout pass for 200 tiles would blow the re-layout budget). The estimates are
  * deliberately generous; CSS clips with an ellipsis as a backstop.
@@ -26,6 +30,15 @@ const LINE_HEIGHT_EM = 1.2;
 /** The status badge has its own padding and a little vertical breathing room. */
 const STATUS_BADGE_HORIZONTAL_PADDING_PX = 8;
 const STATUS_BADGE_LINE_HEIGHT_EM = 1.5;
+/**
+ * Smallest tile side on which a status cue can be drawn. Below it the tile shows no change
+ * either, so a move is never shown without its status (in practice no text fits there anyway).
+ */
+export const MINIMUM_STATUS_CUE_TILE_SIDE_PX = 6;
+/** The corner mark for delayed and end-of-day prices: a fraction of the shorter side, bounded. */
+export const MINIMUM_STATUS_CORNER_MARK_PX = 5;
+export const MAXIMUM_STATUS_CORNER_MARK_PX = 10;
+const STATUS_CORNER_MARK_SIDE_FRACTION = 0.25;
 /** A name is only worth showing if at least this many characters fit before the ellipsis. */
 const MINIMUM_VISIBLE_NAME_CHARACTERS = 6;
 /** The session icon sits after the ticker: roughly one em wide plus a gap. */
@@ -43,6 +56,8 @@ export interface TileLabelInputs {
 	statusBadgeLength: number;
 	/** Whether the tile's session has an icon (pre-market, post-market, overnight). */
 	hasSessionIcon: boolean;
+	/** Whether the tile's price status needs a cue (delayed, end of day, stale). */
+	hasStatusCue: boolean;
 }
 
 export interface TileLabelFit {
@@ -54,9 +69,16 @@ export interface TileLabelFit {
 	showStatusBadge: boolean;
 	showPrice: boolean;
 	showName: boolean;
+	/** Draw the status cue (dashed edge or corner mark); `false` when the tile needs none. */
+	showStatusCue: boolean;
+	/** Side of the corner mark, in CSS pixels. */
+	statusCornerMarkPx: number;
 }
 
-const NOTHING_FITS: Omit<TileLabelFit, 'tickerFontPx' | 'detailFontPx'> = {
+const NOTHING_FITS: Omit<
+	TileLabelFit,
+	'tickerFontPx' | 'detailFontPx' | 'showStatusCue' | 'statusCornerMarkPx'
+> = {
 	showTicker: false,
 	showSessionIcon: false,
 	showChange: false,
@@ -72,9 +94,11 @@ function clamp(value: number, minimum: number, maximum: number): number {
 /**
  * Decide the labels for one tile.
  *
- * Lines are added in priority order (ticker, change, status badge, price, name) and fitting
- * stops at the first line that does not fit. So a price never appears without the badge that
- * says it is delayed or stale: the most live-looking number is only shown with its caveat.
+ * The status cue comes first: it needs no text space, so it shows on any tile at least
+ * {@link MINIMUM_STATUS_CUE_TILE_SIDE_PX} on each side; if it cannot be drawn, the change is
+ * not shown. Text lines are then added in priority order (ticker, change, status badge, price,
+ * name) and fitting stops at the first line that does not fit. So a price never appears without
+ * the badge that says it is delayed or stale, and a change never appears without the cue.
  */
 export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	const innerWidth = inputs.width - 2 * TILE_TEXT_PADDING_PX;
@@ -89,7 +113,19 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 		MAXIMUM_TICKER_FONT_PX
 	);
 	const detailFontPx = clamp(tickerFontPx * 0.72, MINIMUM_DETAIL_FONT_PX, MAXIMUM_DETAIL_FONT_PX);
-	const fit: TileLabelFit = { tickerFontPx, detailFontPx, ...NOTHING_FITS };
+	const shorterSide = Math.min(inputs.width, inputs.height);
+	const statusCueFits = shorterSide >= MINIMUM_STATUS_CUE_TILE_SIDE_PX;
+	const fit: TileLabelFit = {
+		tickerFontPx,
+		detailFontPx,
+		...NOTHING_FITS,
+		showStatusCue: inputs.hasStatusCue && statusCueFits,
+		statusCornerMarkPx: clamp(
+			shorterSide * STATUS_CORNER_MARK_SIDE_FRACTION,
+			MINIMUM_STATUS_CORNER_MARK_PX,
+			MAXIMUM_STATUS_CORNER_MARK_PX
+		)
+	};
 
 	const tickerWidth = inputs.tickerLength * TICKER_CHARACTER_WIDTH_EM * tickerFontPx;
 	const tickerLineHeight = tickerFontPx * LINE_HEIGHT_EM;
@@ -98,6 +134,9 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	fit.showSessionIcon =
 		inputs.hasSessionIcon && tickerWidth + SESSION_ICON_WIDTH_EM * tickerFontPx <= innerWidth;
 	let usedHeight = tickerLineHeight;
+
+	// Status before the move: without its cue, a change would look live.
+	if (inputs.hasStatusCue && !fit.showStatusCue) return fit;
 
 	const detailLineHeight = detailFontPx * LINE_HEIGHT_EM;
 	const fitsLine = (textWidth: number, lineHeight: number) =>

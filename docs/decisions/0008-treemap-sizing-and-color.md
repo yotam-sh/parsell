@@ -101,14 +101,22 @@ whatever values are chosen:
   and keeps 45% of its chroma.
 - **Text color** is chosen per fill (light or dark, whichever contrasts more). With the current
   palettes light text wins everywhere, at 4.7:1 or more.
-- **Status on tiles:** badges for "Delayed 15m" (delayed by design), "End of day" and a dashed
-  "Stale". Staleness counts from `priced_at`, past the source's designed delay, with
+- **Status on tiles:** every tile whose price is not live carries a **status cue** drawn on its
+  edge rather than in its text, so it survives the smallest tile: a dashed inner edge when the
+  price is stale, a small folded-corner mark when it is delayed or end-of-day by design. Both
+  use the tile's text color, so they keep its 4.5:1 contrast. Where there is room, badges spell
+  the status out: "Delayed 15m", "End of day" and a dashed "Stale". The tile's accessible name
+  always states it. Staleness counts from `priced_at`, past the source's designed delay, with
   allowances of 5 minutes in the regular session and 30 minutes in extended hours. Closed
-  tiles carry no badge (dimmed, no icon, as decided); a footer line names each exchange's
-  session.
-- **Label priority:** ticker, change, status badge, price, name. Fitting stops at the first
-  line that does not fit, so a price is never shown without the badge that qualifies it.
-  Ticker text runs from 11 to 34 px, other lines from 10 to 20 px.
+  tiles carry no cue or badge (dimmed, no icon, as decided); a footer line names each
+  exchange's session. The legend explains the cues, "End of day" and the sector "*".
+- **Label priority:** the status cue first, then ticker, change, status badge, price, name.
+  The cue needs no text space and is drawn on any tile at least 6 px on each side; where it
+  cannot be drawn the change is not shown either, so a move is never shown without its status.
+  Text fitting stops at the first line that does not fit, so a price is never shown without
+  the badge that qualifies it. Ticker text runs from 11 to 34 px, other lines from 10 to 20 px.
+  Every text line uses the tile's text color at full opacity; the badge has its own darker
+  backing, and unit tests check both for 4.5:1.
 - **Sector headers** appear only on groups at least 64 px wide and 2.5 header heights tall;
   smaller groups show none (the tooltip names the sector). The header's change is weighted by
   the same area weight as the tiles (see the square-root amendment below).
@@ -127,5 +135,6 @@ cap. The median stand-in for unknown market caps is the median of these weights.
 **Sector headers** show the average move of the tiles in the sector, weighted by the same
 area weights, which is the average of what the viewer sees (owner decision). When a sector mixes
 open and closed markets (for example US banks trading while Tel Aviv banks are closed), the
-number is marked with an asterisk and its tooltip says that closed markets count with their
-last session's move.
+number is marked with an asterisk. The asterisk is a button that opens the explanation (closed
+markets count with their last session's move), so it works by keyboard and touch; the legend
+says it too.

@@ -65,3 +65,23 @@ export function classifyPriceStatus(
 	if (quote.freshness === 'delayed') return { kind: 'delayed', delayMinutes: quote.delay_minutes };
 	return { kind: 'live' };
 }
+
+/**
+ * How a tile marks its status whatever its size (ADR 0008): a dashed inner edge for a stale
+ * price, a corner mark for one that is old by design (delayed or end of day). `null` for a live
+ * price, and for a closed market, which the dimmed fill already shows.
+ */
+export type PriceStatusCue = 'dashed_edge' | 'corner_mark';
+
+/** The status cue a tile draws for `status`, or `null` when it needs none. */
+export function choosePriceStatusCue(status: PriceStatus): PriceStatusCue | null {
+	switch (status.kind) {
+		case 'stale':
+			return 'dashed_edge';
+		case 'delayed':
+		case 'end_of_day':
+			return 'corner_mark';
+		default:
+			return null;
+	}
+}

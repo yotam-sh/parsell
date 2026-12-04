@@ -7,7 +7,9 @@ What it shows, honestly:
 - Fill color from the server's `change_percent` (never re-derived), dimmed outside the regular
   session; text color chosen for at least 4.5:1 contrast.
 - A session icon for pre-market, after hours and overnight.
-- A status badge when the price is delayed by design, end-of-day, or stale right now.
+- A status cue on any tile whose price is not live, whatever its size: a dashed inner edge when
+  stale, a corner mark when delayed or end-of-day by design. A status badge spells it out when
+  it fits, and the tile's accessible name always says it.
 - Ticker, change, price and name as space allows; tiny tiles show details on hover or focus.
 
 Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the tile.
@@ -22,7 +24,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	} from '#lib/color/changeColorScale.ts';
 	import type { InstrumentQuoteCell } from '#lib/live/instrumentQuoteStore.svelte.ts';
 	import type { PriceClock } from '#lib/live/priceClock.svelte.ts';
-	import { classifyPriceStatus } from '#lib/quotes/classifyPriceStatus.ts';
+	import { choosePriceStatusCue, classifyPriceStatus } from '#lib/quotes/classifyPriceStatus.ts';
 	import {
 		buildTileAccessibleLabel,
 		describePriceStatusBadge,
@@ -54,6 +56,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	// Plain strings from here on: a clock tick that leaves them unchanged touches no DOM.
 	const statusKind = $derived(priceStatus?.kind ?? 'awaiting');
 	const statusBadgeText = $derived(priceStatus ? describePriceStatusBadge(priceStatus) : null);
+	const statusCue = $derived(priceStatus ? choosePriceStatusCue(priceStatus) : null);
 	const accessibleLabel = $derived(buildTileAccessibleLabel(profile, quote, priceStatus));
 	const changeText = $derived(quote ? formatChangePercent(quote.change_percent) : '');
 	const priceText = $derived(quote ? formatPrice(quote.last_price, quote.currency_code) : '');
@@ -71,7 +74,8 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 			changeTextLength: changeText.length,
 			priceTextLength: priceText.length,
 			statusBadgeLength: statusBadgeText?.length ?? 0,
-			hasSessionIcon
+			hasSessionIcon,
+			hasStatusCue: statusCue !== null
 		})
 	);
 	const recentPriceMove = $derived(quoteCell.recentPriceMove);
@@ -105,6 +109,8 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	aria-expanded={isMenuOpen}
 	style:background-color={colors.fillHex}
 	style:color={colors.textHex}
+	style:--status-badge-backing-color={colors.statusBadgeBackingHex}
+	style:--status-badge-text-color={colors.statusBadgeTextHex}
 	style:--ticker-font-size="{labelFit.tickerFontPx.toFixed(1)}px"
 	style:--detail-font-size="{labelFit.detailFontPx.toFixed(1)}px"
 	onpointerenter={(event) => {
@@ -138,6 +144,15 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 				aria-hidden="true"
 			></span>
 		{/key}
+	{/if}
+	{#if labelFit.showStatusCue && statusCue}
+		<!-- Drawn on the edge, not in the text, so it survives the smallest tile (ADR 0008). -->
+		<span
+			class="status-cue status-cue-{statusCue}"
+			data-status-cue={statusCue}
+			style:--status-corner-mark-size="{labelFit.statusCornerMarkPx.toFixed(1)}px"
+			aria-hidden="true"
+		></span>
 	{/if}
 	{#if labelFit.showTicker}
 		<span class="tile-labels" aria-hidden="true">
@@ -226,22 +241,22 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		text-overflow: ellipsis;
 	}
 
+	/* Every line uses the tile's text color at full opacity: the contrast tests cover it. */
 	.change {
 		font-weight: 600;
 	}
 
-	.name {
-		opacity: 0.92;
-	}
-
-	/* The badge has its own dark backing, so its text contrast does not depend on the fill. */
+	/*
+	 * The badge sits on a darker step of the tile's own color; both colors come from the color
+	 * scale, whose tests check the badge text for 4.5:1 on every fill.
+	 */
 	.status-badge {
 		margin: 0.15em 0;
 		padding: 0.05em 0.4em;
 		border: 1px solid transparent;
 		border-radius: 0.6em;
-		background: rgb(0 0 0 / 0.45);
-		color: #ffffff;
+		background: var(--status-badge-backing-color);
+		color: var(--status-badge-text-color);
 		font-size: var(--detail-font-size);
 		line-height: 1.3;
 		white-space: nowrap;
@@ -249,12 +264,38 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 
 	/* Stale must read differently from "delayed by design" even without color: dashed edge. */
 	.status-stale {
-		border: 1px dashed #ffffff;
+		border: 1px dashed currentColor;
 		font-weight: 600;
 	}
 
 	.status-end_of_day {
-		border-color: rgb(255 255 255 / 0.6);
+		border-color: currentColor;
+	}
+
+	/*
+	 * Status cues, in the tile's text color (at least 4.5:1 on the fill). Inside the 4 px text
+	 * padding, so they never cover a label.
+	 */
+	.status-cue {
+		position: absolute;
+		pointer-events: none;
+	}
+
+	/* Stale: the tile's edge is broken, like the stale badge. */
+	.status-cue-dashed_edge {
+		inset: 1px;
+		border: 2px dashed currentColor;
+		border-radius: 2px;
+	}
+
+	/* Delayed or end of day by design: a folded corner. */
+	.status-cue-corner_mark {
+		top: 0;
+		right: 0;
+		width: var(--status-corner-mark-size);
+		height: var(--status-corner-mark-size);
+		background: currentColor;
+		clip-path: polygon(0 0, 100% 0, 100% 100%);
 	}
 
 	/* The tint that shows which price just moved: a ring, so it never lowers text contrast. */
