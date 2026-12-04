@@ -1,0 +1,63 @@
+/*
+ * Global tokens for the neutral first pass (milestone M3). The visual pass (ADR 0010, M4)
+ * tunes these; every text color here keeps at least 4.5:1 contrast on the surfaces it is used
+ * on (page, panels, controls). Tile colors come from src/lib/color/changeColorScale.ts.
+ */
+:root {
+	color-scheme: dark;
+	--page-background-color: #0d1013; /* oklch(0.17 0.008 260): same as the board background */
+	--panel-background-color: #16181d;
+	--panel-border-color: #2f3339;
+	--control-background-color: #1a1d22;
+	--control-border-color: #3a3f47;
+	--control-hover-background-color: #25292f;
+	--control-selected-background-color: #393d44;
+	--text-color: #e9ebef;
+	--text-muted-color: #a6abb3;
+	--focus-ring-color: #80bdfb;
+	--link-color: #8cc4f4;
+	--accent-background-color: #e9ebef;
+	--accent-hover-background-color: #ffffff;
+	--accent-border-color: #e9ebef;
+	--accent-text-color: #0d1013;
+	--sample-notice-background-color: #2a2009;
+	--sample-notice-border-color: #785f28;
+
+	font-family:
+		system-ui,
+		-apple-system,
+		'Segoe UI',
+		Roboto,
+		'Helvetica Neue',
+		Arial,
+		sans-serif;
+	font-size: 16px;
+	line-height: 1.4;
+	background: var(--page-background-color);
+	color: var(--text-color);
+	-webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+}
+
+.visually-hidden {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	border: 0;
+}

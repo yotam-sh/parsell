@@ -1,0 +1,14 @@
+node_modules
+
+# Build output and SvelteKit's generated files
+/build
+/.svelte-kit
+
+# Env
+.env
+.env.*
+!.env.example
+
+# Vite
+vite.config.js.timestamp-*
+vite.config.ts.timestamp-*
