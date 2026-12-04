@@ -6,6 +6,7 @@ import {
 	findMissingInstrumentIds,
 	GUEST_BOARD_INSTRUMENT_LIMIT,
 	GUEST_BOARD_STORAGE_KEY,
+	mergeHiddenInstrumentsIntoBoardOrder,
 	parseSavedGuestBoard,
 	restoreInstrumentToBoardOrder
 } from './guestBoardRules';
@@ -107,6 +108,32 @@ describe('guest board rules', () => {
 		]);
 	});
 
+	it('keeps hidden instruments after their neighbors when the shown ones change', () => {
+		const previous = ['XNAS:A', 'XNAS:B', 'XNAS:GONE', 'XNAS:C'];
+		const hidden = ['XNAS:GONE'];
+		expect(mergeHiddenInstrumentsIntoBoardOrder(previous, ['XNAS:A', 'XNAS:C'], hidden)).toEqual([
+			'XNAS:A',
+			'XNAS:GONE',
+			'XNAS:C'
+		]);
+		expect(
+			mergeHiddenInstrumentsIntoBoardOrder(
+				previous,
+				['XNAS:A', 'XNAS:B', 'XNAS:C', 'XNAS:D'],
+				hidden
+			)
+		).toEqual(['XNAS:A', 'XNAS:B', 'XNAS:GONE', 'XNAS:C', 'XNAS:D']);
+		expect(mergeHiddenInstrumentsIntoBoardOrder(previous, ['XNAS:C'], hidden)).toEqual([
+			'XNAS:GONE',
+			'XNAS:C'
+		]);
+		// No longer hidden and not shown: removed.
+		expect(mergeHiddenInstrumentsIntoBoardOrder(previous, ['XNAS:A', 'XNAS:C'], [])).toEqual([
+			'XNAS:A',
+			'XNAS:C'
+		]);
+	});
+
 	it('finds requested instruments the API left out', () => {
 		expect(
 			findMissingInstrumentIds(['XNAS:A', 'XNAS:GONE'], [buildProfile({ instrument_id: 'XNAS:A' })])
@@ -174,7 +201,57 @@ describe('GuestBoardStore', () => {
 		expect(savedBoardIn(storage)?.instrumentIds).toHaveLength(GUEST_BOARD_INSTRUMENT_LIMIT);
 	});
 
-	it('drops saved instruments the server no longer knows, and says which', async () => {
+	it('hides saved instruments the server returns no profile for, without saving', async () => {
+		const savedText = JSON.stringify({
+			instrumentIds: ['XNAS:AAPL', 'XNAS:GONE', 'XTAE:TEVA'],
+			view: 'equal'
+		});
+		const storage = createMemoryStorage({ [GUEST_BOARD_STORAGE_KEY]: savedText });
+		const board = new GuestBoardStore(storage, createDataSource());
+		expect(await board.load()).toEqual({ unavailableInstrumentIds: ['XNAS:GONE'] });
+		expect(board.instrumentIds).toEqual(['XNAS:AAPL', 'XTAE:TEVA']);
+		expect(storage.values.get(GUEST_BOARD_STORAGE_KEY)).toBe(savedText);
+
+		// Later saves keep the hidden stock in its place: a gap never deletes it.
+		board.setView('by_sector');
+		expect(savedBoardIn(storage)?.instrumentIds).toEqual(['XNAS:AAPL', 'XNAS:GONE', 'XTAE:TEVA']);
+		board.removeInstrument('XNAS:AAPL');
+		expect(savedBoardIn(storage)?.instrumentIds).toEqual(['XNAS:GONE', 'XTAE:TEVA']);
+	});
+
+	it('hides instruments the live stream does not know for this visit only', async () => {
+		const catalogue = [buildProfile({ instrument_id: 'XNAS:NVDA' })];
+		const storage = createMemoryStorage({
+			[GUEST_BOARD_STORAGE_KEY]: JSON.stringify({
+				instrumentIds: ['XNAS:AAPL', 'XTAE:TEVA', 'XNAS:NVDA'],
+				view: 'by_sector'
+			})
+		});
+		const board = new GuestBoardStore(storage, createDataSource(catalogue));
+		await board.load();
+		const hidden = board.hideUnavailableInstruments(['XTAE:TEVA', 'XNAS:NOT_ON_BOARD']);
+		expect(hidden.map((profile) => profile.instrument_id)).toEqual(['XTAE:TEVA']);
+		expect(board.instrumentIds).toEqual(['XNAS:AAPL', 'XNAS:NVDA']);
+		expect(board.instrumentCount).toBe(3);
+		board.setView('equal');
+		expect(savedBoardIn(storage)?.instrumentIds).toEqual(['XNAS:AAPL', 'XTAE:TEVA', 'XNAS:NVDA']);
+
+		const nextVisit = new GuestBoardStore(storage, createDataSource(catalogue));
+		await nextVisit.load();
+		expect(nextVisit.instrumentIds).toEqual(['XNAS:AAPL', 'XTAE:TEVA', 'XNAS:NVDA']);
+	});
+
+	it('hides unknown instruments on the example board without customizing it', async () => {
+		const storage = createMemoryStorage();
+		const board = new GuestBoardStore(storage, createDataSource());
+		await board.load();
+		board.hideUnavailableInstruments(['XTAE:TEVA']);
+		expect(board.instrumentIds).toEqual(['XNAS:AAPL']);
+		expect(board.followsExampleBoard).toBe(true);
+		expect(storage.values.size).toBe(0);
+	});
+
+	it('removes a hidden instrument from the saved board only when asked', async () => {
 		const storage = createMemoryStorage({
 			[GUEST_BOARD_STORAGE_KEY]: JSON.stringify({
 				instrumentIds: ['XNAS:AAPL', 'XNAS:GONE'],
@@ -182,19 +259,28 @@ describe('GuestBoardStore', () => {
 			})
 		});
 		const board = new GuestBoardStore(storage, createDataSource());
-		expect(await board.load()).toEqual({ unavailableInstrumentIds: ['XNAS:GONE'] });
-		expect(board.instrumentIds).toEqual(['XNAS:AAPL']);
+		await board.load();
+		board.removeHiddenInstruments(['XNAS:GONE']);
+		expect(board.hiddenInstrumentIds).toEqual([]);
 		expect(savedBoardIn(storage)?.instrumentIds).toEqual(['XNAS:AAPL']);
 	});
 
-	it('removes instruments the live stream does not know; saves only a customized board', async () => {
-		const storage = createMemoryStorage();
-		const board = new GuestBoardStore(storage, createDataSource());
+	it('counts hidden instruments toward the guest limit', async () => {
+		const catalogue = profilesNumbered(GUEST_BOARD_INSTRUMENT_LIMIT + 1);
+		const savedIds = catalogue
+			.slice(0, GUEST_BOARD_INSTRUMENT_LIMIT)
+			.map((profile) => profile.instrument_id);
+		const storage = createMemoryStorage({
+			[GUEST_BOARD_STORAGE_KEY]: JSON.stringify({ instrumentIds: savedIds, view: 'equal' })
+		});
+		const board = new GuestBoardStore(storage, createDataSource(catalogue));
 		await board.load();
-		const removed = board.removeUnavailableInstruments(['XTAE:TEVA', 'XNAS:NOT_ON_BOARD']);
-		expect(removed.map((profile) => profile.instrument_id)).toEqual(['XTAE:TEVA']);
-		expect(board.instrumentIds).toEqual(['XNAS:AAPL']);
-		expect(storage.values.size).toBe(0);
+		board.hideUnavailableInstruments([savedIds[0] as string]);
+		expect(board.isFull).toBe(true);
+		expect(board.addInstrument(catalogue.at(-1) as InstrumentProfile)).toBe('board_full');
+		// Adding the hidden stock itself shows it again.
+		expect(board.addInstrument(catalogue[0] as InstrumentProfile)).toBe('added');
+		expect(board.hiddenInstrumentIds).toEqual([]);
 	});
 
 	it('undoes a removal by putting the stock back in place', async () => {

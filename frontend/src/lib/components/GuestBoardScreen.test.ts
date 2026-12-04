@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InstrumentProfile, LiveServerMessage } from '#lib/api/types.ts';
 import type {
 	GuestBoardScreenDependencies,
@@ -114,18 +114,89 @@ describe('GuestBoardScreen', () => {
 		).toBeTruthy();
 	});
 
-	it('removes instruments the live stream does not know, with a notice', async () => {
-		const fake = createFakeDependencies();
+	it('hides instruments the live stream does not know, saving nothing until the guest removes them', async () => {
+		const fake = createFakeDependencies({ savedInstrumentIds: ['XNAS:AAPL', 'XTAE:TEVA'] });
 		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
-		await screen.findByRole('heading', { name: 'Example board' });
+		await screen.findByRole('heading', { name: 'Your board' });
 		fake.sendFromServer({
 			type: 'snapshot',
 			quotes: [buildQuote({ instrument_id: 'XNAS:AAPL' })],
 			unknown_instrument_ids: ['XTAE:TEVA']
 		});
-		expect(
-			await screen.findByText('No prices are available for TEVA, so it was removed from the board.')
-		).toBeTruthy();
+		const hiddenMessage =
+			'No prices are available for TEVA right now. It is hidden for this visit and stays on your board.';
+		expect(await screen.findByText(hiddenMessage)).toBeTruthy();
 		await waitFor(() => expect(fake.watchedLists.at(-1)).toEqual(['XNAS:AAPL']));
+		expect(screen.getByText('2 of 25 stocks, 1 hidden for now')).toBeTruthy();
+		expect(fake.savedBoard()?.instrumentIds).toEqual(['XNAS:AAPL', 'XTAE:TEVA']);
+
+		await fireEvent.click(screen.getByRole('button', { name: 'Remove from board' }));
+		expect(fake.savedBoard()?.instrumentIds).toEqual(['XNAS:AAPL']);
+		expect(screen.queryByText(hiddenMessage)).toBeNull();
+		expect(
+			await screen.findByText('Removed TEVA from your board.', { selector: '.notice span' })
+		).toBeTruthy();
+		await waitFor(() =>
+			expect(screen.getByRole('status').textContent).toBe('Removed TEVA from your board.')
+		);
+	});
+
+	describe('with tiles laid out', () => {
+		// jsdom has no layout: give the board area a size so the views render tiles.
+		afterEach(() => vi.restoreAllMocks());
+
+		it('puts a deleted tile back with Control+Z, announced in the live region', async () => {
+			vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+			vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+			const fake = createFakeDependencies({ savedInstrumentIds: ['XNAS:AAPL', 'XTAE:TEVA'] });
+			render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+			const appleTile = await screen.findByRole('button', { name: /^AAPL, Apple Inc\./ });
+
+			appleTile.focus();
+			await fireEvent.keyDown(appleTile, { key: 'Delete' });
+			expect(await screen.findByText('Removed AAPL from your board.')).toBeTruthy();
+			expect(fake.savedBoard()?.instrumentIds).toEqual(['XTAE:TEVA']);
+			await waitFor(() =>
+				expect(screen.getByRole('status').textContent).toBe(
+					'Removed AAPL from your board. Press Control+Z to undo.'
+				)
+			);
+			// Focus stays on the board, on the tile that took the removed one's place.
+			await waitFor(() =>
+				expect(document.activeElement?.getAttribute('data-instrument-id')).toBe('XTAE:TEVA')
+			);
+
+			await fireEvent.keyDown(document.activeElement as Element, { key: 'z', ctrlKey: true });
+			expect(fake.savedBoard()?.instrumentIds).toEqual(['XNAS:AAPL', 'XTAE:TEVA']);
+			expect(screen.queryByText('Removed AAPL from your board.')).toBeNull();
+			await waitFor(() =>
+				expect(document.activeElement?.getAttribute('data-instrument-id')).toBe('XNAS:AAPL')
+			);
+		});
+
+		it('puts a deleted tile back with the Undo button', async () => {
+			vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+			vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+			const fake = createFakeDependencies({ savedInstrumentIds: ['XNAS:AAPL', 'XTAE:TEVA'] });
+			render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+			const tevaTile = await screen.findByRole('button', { name: /^TEVA,/ });
+			await fireEvent.keyDown(tevaTile, { key: 'Backspace' });
+			await fireEvent.click(await screen.findByRole('button', { name: /^Undo/ }));
+			expect(fake.savedBoard()?.instrumentIds).toEqual(['XNAS:AAPL', 'XTAE:TEVA']);
+		});
+
+		it('leaves Control+Z alone in the search field', async () => {
+			vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+			vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+			const fake = createFakeDependencies({ savedInstrumentIds: ['XNAS:AAPL', 'XTAE:TEVA'] });
+			render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+			await fireEvent.keyDown(await screen.findByRole('button', { name: /^AAPL,/ }), {
+				key: 'Delete'
+			});
+			await fireEvent.click(screen.getByRole('button', { name: 'Add a stock' }));
+			const searchField = screen.getByRole('combobox', { name: 'Ticker or company name' });
+			await fireEvent.keyDown(searchField, { key: 'z', ctrlKey: true });
+			expect(fake.savedBoard()?.instrumentIds).toEqual(['XTAE:TEVA']);
+		});
 	});
 });

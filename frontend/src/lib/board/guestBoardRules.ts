@@ -102,6 +102,34 @@ export function restoreInstrumentToBoardOrder(
 	return { instrumentIds: restored, outcome: 'added' };
 }
 
+/**
+ * The saved board order after the shown instruments changed: `shownInstrumentIds` in their
+ * order, with each hidden instrument kept right after whatever preceded it in
+ * `previousBoardOrder` and is still on the board (or first, if nothing is). Instruments that are
+ * neither shown nor hidden are gone.
+ */
+export function mergeHiddenInstrumentsIntoBoardOrder(
+	previousBoardOrder: readonly InstrumentId[],
+	shownInstrumentIds: readonly InstrumentId[],
+	hiddenInstrumentIds: readonly InstrumentId[]
+): InstrumentId[] {
+	const hidden = new Set(hiddenInstrumentIds);
+	const boardOrder = [...shownInstrumentIds];
+	previousBoardOrder.forEach((instrumentId, previousIndex) => {
+		if (!hidden.has(instrumentId)) return;
+		let insertAt = 0;
+		for (let index = previousIndex - 1; index >= 0; index -= 1) {
+			const predecessorAt = boardOrder.indexOf(previousBoardOrder[index] as InstrumentId);
+			if (predecessorAt !== -1) {
+				insertAt = predecessorAt + 1;
+				break;
+			}
+		}
+		boardOrder.splice(insertAt, 0, instrumentId);
+	});
+	return boardOrder;
+}
+
 /** Requested instruments that are missing from `profiles` (the API leaves unknown ones out). */
 export function findMissingInstrumentIds(
 	requestedInstrumentIds: readonly InstrumentId[],

@@ -2,6 +2,10 @@
  * The guest's board on the homepage (ADR 0007): the server's example board until the guest
  * changes it, then their own list, kept in this browser's `localStorage`. Saving to an account
  * arrives with sign-up in milestone M5.
+ *
+ * Instruments the server has nothing for right now are hidden for this visit, never deleted:
+ * with live providers a brief gap looks the same as an unknown instrument, and a guest must not
+ * lose their stocks to it. Only the guest removes a stock from the saved board.
  */
 import type { Board, BoardView, InstrumentId, InstrumentProfile } from '#lib/api/types.ts';
 import {
@@ -9,6 +13,7 @@ import {
 	findMissingInstrumentIds,
 	GUEST_BOARD_INSTRUMENT_LIMIT,
 	GUEST_BOARD_STORAGE_KEY,
+	mergeHiddenInstrumentsIntoBoardOrder,
 	parseSavedGuestBoard,
 	partitionProfilesByRemoval,
 	restoreInstrumentToBoardOrder,
@@ -47,12 +52,22 @@ export class GuestBoardStore {
 	loadState = $state<GuestBoardLoadState>('loading');
 	/** `false` when the browser refused to store the board (private mode, storage disabled). */
 	persistenceWorks = $state(true);
+	/**
+	 * Instruments on the board that are not shown this visit because the server had no data for
+	 * them. They stay in the saved board, in place, and count toward the limit.
+	 */
+	hiddenInstrumentIds = $state.raw<InstrumentId[]>([]);
 	#exampleBoardTitle = $state(EXAMPLE_BOARD_FALLBACK_TITLE);
 
+	/** The instruments shown, in board order. */
 	readonly instrumentIds: InstrumentId[] = $derived(
 		this.profiles.map((profile) => profile.instrument_id)
 	);
-	readonly isFull: boolean = $derived(this.profiles.length >= GUEST_BOARD_INSTRUMENT_LIMIT);
+	/** Stocks on the board, shown or hidden: what the guest limit counts. */
+	readonly instrumentCount: number = $derived(
+		this.profiles.length + this.hiddenInstrumentIds.length
+	);
+	readonly isFull: boolean = $derived(this.instrumentCount >= GUEST_BOARD_INSTRUMENT_LIMIT);
 	readonly title: string = $derived(
 		this.followsExampleBoard ? this.#exampleBoardTitle : CUSTOMIZED_GUEST_BOARD_TITLE
 	);
@@ -60,6 +75,8 @@ export class GuestBoardStore {
 	#storage: GuestBoardStorage;
 	#dataSource: GuestBoardDataSource;
 	#savedBoard: SavedGuestBoard | null;
+	/** Every instrument on the board in board order, shown or hidden: what is saved. */
+	#boardOrder: InstrumentId[] = [];
 
 	constructor(storage: GuestBoardStorage, dataSource: GuestBoardDataSource) {
 		this.#storage = storage;
@@ -80,17 +97,20 @@ export class GuestBoardStore {
 	}
 
 	/**
-	 * Load the board's profiles. Instruments the server no longer knows are dropped (and the
-	 * cleaned list saved), and returned so the page can tell the guest.
+	 * Load the board's profiles. Saved instruments the server returns no profile for are hidden
+	 * for this visit (not removed from the saved board) and returned so the page can tell the
+	 * guest and offer to remove them.
 	 */
 	async load(): Promise<{ unavailableInstrumentIds: InstrumentId[] }> {
 		this.loadState = 'loading';
+		this.hiddenInstrumentIds = [];
 		try {
 			const savedInstrumentIds = this.savedInstrumentIds;
 			if (savedInstrumentIds === null) {
 				const exampleBoard = await this.#dataSource.fetchExampleBoard();
 				this.#exampleBoardTitle = exampleBoard.title;
 				this.profiles = exampleBoard.instruments;
+				this.#boardOrder = [...this.instrumentIds];
 				if (!this.#savedBoard) this.view = exampleBoard.view;
 				this.loadState = 'ready';
 				return { unavailableInstrumentIds: [] };
@@ -98,7 +118,8 @@ export class GuestBoardStore {
 			const profiles = await this.#dataSource.fetchInstrumentProfiles(savedInstrumentIds);
 			const unavailableInstrumentIds = findMissingInstrumentIds(savedInstrumentIds, profiles);
 			this.profiles = profiles;
-			if (unavailableInstrumentIds.length > 0) this.#persist();
+			this.hiddenInstrumentIds = unavailableInstrumentIds;
+			this.#boardOrder = [...savedInstrumentIds];
 			this.loadState = 'ready';
 			return { unavailableInstrumentIds };
 		} catch (error) {
@@ -109,8 +130,19 @@ export class GuestBoardStore {
 
 	/** Add a stock at the end of the board, unless it is already there or the board is full. */
 	addInstrument(profile: InstrumentProfile): AddInstrumentOutcome {
-		const { outcome } = addInstrumentToBoardOrder(this.instrumentIds, profile.instrument_id);
-		if (outcome === 'added') this.#replaceProfiles([...this.profiles, profile]);
+		// Adding a hidden stock again shows it again, at the end.
+		const hiddenInstrumentIds = this.hiddenInstrumentIds.filter(
+			(instrumentId) => instrumentId !== profile.instrument_id
+		);
+		const { outcome } = addInstrumentToBoardOrder(
+			this.instrumentIds,
+			profile.instrument_id,
+			GUEST_BOARD_INSTRUMENT_LIMIT - hiddenInstrumentIds.length
+		);
+		if (outcome === 'added') {
+			this.hiddenInstrumentIds = hiddenInstrumentIds;
+			this.#replaceProfiles([...this.profiles, profile]);
+		}
 		return outcome;
 	}
 
@@ -128,7 +160,8 @@ export class GuestBoardStore {
 		const { outcome } = restoreInstrumentToBoardOrder(
 			this.instrumentIds,
 			removed.profile.instrument_id,
-			removed.formerIndex
+			removed.formerIndex,
+			GUEST_BOARD_INSTRUMENT_LIMIT - this.hiddenInstrumentIds.length
 		);
 		if (outcome !== 'added') return outcome;
 		const restoredProfiles = [...this.profiles];
@@ -142,15 +175,29 @@ export class GuestBoardStore {
 	}
 
 	/**
-	 * Drop instruments the live stream reported as unknown. On the example board this only
-	 * hides them for this visit; on the guest's own board the cleaned list is saved.
+	 * Hide instruments the live stream reported as unknown, for this visit only: nothing is
+	 * saved, so they are back on the next visit. Returns the profiles hidden now.
 	 */
-	removeUnavailableInstruments(instrumentIds: readonly InstrumentId[]): InstrumentProfile[] {
+	hideUnavailableInstruments(instrumentIds: readonly InstrumentId[]): InstrumentProfile[] {
 		const { kept, removed } = partitionProfilesByRemoval(this.profiles, instrumentIds);
 		if (removed.length === 0) return [];
+		this.hiddenInstrumentIds = [
+			...this.hiddenInstrumentIds,
+			...removed.map((profile) => profile.instrument_id)
+		];
+		// The board order still holds them, so later saves keep them in place.
 		this.profiles = kept;
-		if (!this.followsExampleBoard) this.#persist();
 		return removed;
+	}
+
+	/** Remove hidden instruments from the saved board: only on the guest's explicit request. */
+	removeHiddenInstruments(instrumentIds: readonly InstrumentId[]): void {
+		const hiddenInstrumentIds = this.hiddenInstrumentIds.filter(
+			(instrumentId) => !instrumentIds.includes(instrumentId)
+		);
+		if (hiddenInstrumentIds.length === this.hiddenInstrumentIds.length) return;
+		this.hiddenInstrumentIds = hiddenInstrumentIds;
+		this.#replaceProfiles(this.profiles);
 	}
 
 	/** Switch between By sector and Equal; the choice is saved (ADR 0008). */
@@ -167,15 +214,21 @@ export class GuestBoardStore {
 		await this.load();
 	}
 
+	/** The guest changed the shown stocks: save the new order, hidden stocks kept in place. */
 	#replaceProfiles(profiles: InstrumentProfile[]): void {
 		this.profiles = profiles;
+		this.#boardOrder = mergeHiddenInstrumentsIntoBoardOrder(
+			this.#boardOrder,
+			this.instrumentIds,
+			this.hiddenInstrumentIds
+		);
 		this.followsExampleBoard = false;
 		this.#persist();
 	}
 
 	#persist(): void {
 		this.#savedBoard = {
-			instrumentIds: this.followsExampleBoard ? null : [...this.instrumentIds],
+			instrumentIds: this.followsExampleBoard ? null : [...this.#boardOrder],
 			view: this.view
 		};
 		try {

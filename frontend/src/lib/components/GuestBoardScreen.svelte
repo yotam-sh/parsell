@@ -4,6 +4,10 @@ The homepage: the guest's treemap (ADR 0007). Loads the example board or the gue
 board, streams live quotes over one WebSocket, and offers the view switch, the palette setting
 and the one "Add a stock" button. Dependencies (API, storage, socket) are injectable so the
 add-stock flow can be tested without a server.
+
+Notices stay until dismissed or replaced (no time limit, WCAG 2.2.1) and are announced in a
+live region. After a removal, Control+Z (Command+Z on a Mac) or the notice's Undo button puts
+the stock back.
 -->
 <script lang="ts">
 	import { flushSync, onMount, tick } from 'svelte';
@@ -34,6 +38,7 @@ add-stock flow can be tested without a server.
 		LAYOUT_ANIMATION_WINDOW_MILLISECONDS
 	} from '#lib/motion/boardMotion.ts';
 	import { ViewerPreferences } from '#lib/preferences/viewerPreferences.svelte.ts';
+	import { tickerOf } from '#lib/quotes/describeQuote.ts';
 	import { summarizeMarketSessions } from '#lib/quotes/summarizeMarketSessions.ts';
 	import { resolveTileAreaWeights } from '#lib/treemap/layoutTreemapTiles.ts';
 	import AddInstrumentDialog from './AddInstrumentDialog.svelte';
@@ -77,11 +82,19 @@ add-stock flow can be tested without a server.
 	interface BoardNotice {
 		id: number;
 		message: string;
-		action?: { label: string; run: () => void };
+		action?: { label: string; run: () => void; undoesRemoval?: boolean };
 	}
 	let notices = $state<BoardNotice[]>([]);
 	let nextNoticeId = 1;
-	const NOTICE_DISPLAY_MILLISECONDS = 10_000;
+	/** Most notices shown at once; a new one replaces the oldest. */
+	const MAXIMUM_NOTICES = 3;
+	/** What the live region says; notices are announced here, not by the visible list. */
+	let announcement = $state('');
+
+	const isApplePlatform =
+		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
+	const undoShortcutName = isApplePlatform ? 'Command+Z' : 'Control+Z';
+	const undoShortcutHint = isApplePlatform ? '⌘Z' : 'Ctrl+Z';
 
 	const profilesById = $derived(
 		new Map(board.profiles.map((profile) => [profile.instrument_id, profile]))
@@ -140,9 +153,7 @@ add-stock flow can be tested without a server.
 	async function loadBoard() {
 		try {
 			const { unavailableInstrumentIds } = await board.load();
-			if (unavailableInstrumentIds.length > 0) {
-				showNotice(describeRemovedUnavailable(unavailableInstrumentIds));
-			}
+			if (unavailableInstrumentIds.length > 0) noticeHiddenInstruments(unavailableInstrumentIds);
 			markTreemapVisibleWhenReady();
 		} catch {
 			// The board shows its failed state with a retry button.
@@ -160,9 +171,9 @@ add-stock flow can be tested without a server.
 			detail: { type: message.type, quoteCount: effect.replacements.length }
 		});
 		if (effect.unknownInstrumentIds.length > 0) {
-			const removedProfiles = board.removeUnavailableInstruments(effect.unknownInstrumentIds);
-			if (removedProfiles.length > 0) {
-				showNotice(describeRemovedUnavailable(removedProfiles.map((profile) => profile.ticker)));
+			const hiddenProfiles = board.hideUnavailableInstruments(effect.unknownInstrumentIds);
+			if (hiddenProfiles.length > 0) {
+				noticeHiddenInstruments(hiddenProfiles.map((profile) => profile.instrument_id));
 			}
 		}
 		if (effect.serverErrorMessage) {
@@ -189,21 +200,66 @@ add-stock flow can be tested without a server.
 		);
 	}
 
-	function describeRemovedUnavailable(tickersOrIds: readonly string[]): string {
-		const names = tickersOrIds.join(', ');
-		return tickersOrIds.length === 1
-			? `No prices are available for ${names}, so it was removed from the board.`
-			: `No prices are available for ${names}, so they were removed from the board.`;
+	/**
+	 * Instruments the server has nothing for right now are hidden for this visit, never removed
+	 * for the guest: a provider gap looks the same as an unknown instrument (README, "Unknown
+	 * instruments"). The guest may remove them explicitly.
+	 */
+	function noticeHiddenInstruments(instrumentIds: readonly string[]) {
+		const tickers = instrumentIds.map(tickerOf).join(', ');
+		const message =
+			instrumentIds.length === 1
+				? `No prices are available for ${tickers} right now. It is hidden for this visit and stays on your board.`
+				: `No prices are available for ${tickers} right now. They are hidden for this visit and stay on your board.`;
+		showNotice(message, {
+			label: 'Remove from board',
+			run: () => {
+				board.removeHiddenInstruments(instrumentIds);
+				showNotice(`Removed ${tickers} from your board.`);
+			}
+		});
 	}
 
-	function showNotice(message: string, action?: BoardNotice['action']) {
+	function showNotice(message: string, action?: BoardNotice['action'], spokenMessage = message) {
 		const notice: BoardNotice = { id: nextNoticeId++, message, action };
-		notices = [...notices.slice(-2), notice];
-		setTimeout(() => dismissNotice(notice.id), NOTICE_DISPLAY_MILLISECONDS);
+		notices = [...notices.slice(-(MAXIMUM_NOTICES - 1)), notice];
+		// Cleared first, so the same words twice in a row are announced twice.
+		announcement = '';
+		void tick().then(() => (announcement = spokenMessage));
 	}
 
 	function dismissNotice(noticeId: number) {
 		notices = notices.filter((notice) => notice.id !== noticeId);
+	}
+
+	function runNoticeAction(notice: BoardNotice) {
+		dismissNotice(notice.id);
+		notice.action?.run();
+	}
+
+	function isTextEntryElement(target: EventTarget | null): boolean {
+		if (target instanceof HTMLInputElement) {
+			return !['radio', 'checkbox', 'button', 'submit'].includes(target.type);
+		}
+		return (
+			target instanceof HTMLTextAreaElement ||
+			(target instanceof HTMLElement && target.isContentEditable)
+		);
+	}
+
+	/** Control+Z (Command+Z on a Mac) undoes the latest removal still offering Undo. */
+	function handleUndoShortcut(event: KeyboardEvent) {
+		const isUndoShortcut =
+			(event.ctrlKey || event.metaKey) &&
+			!event.altKey &&
+			!event.shiftKey &&
+			event.key.toLowerCase() === 'z';
+		// Text fields keep their own undo; the add dialog is modal.
+		if (!isUndoShortcut || isAddDialogOpen || isTextEntryElement(event.target)) return;
+		const undoNotice = notices.findLast((notice) => notice.action?.undoesRemoval);
+		if (!undoNotice) return;
+		event.preventDefault();
+		runNoticeAction(undoNotice);
 	}
 
 	let layoutAnimationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -236,10 +292,12 @@ add-stock flow can be tested without a server.
 		closeTileMenu({ returnFocusToTile: false });
 		describedInstrumentId = null;
 		quoteStore.clearRecentPriceMove(instrumentId);
-		showNotice(`Removed ${removed.profile.ticker} from your board.`, {
-			label: 'Undo',
-			run: () => restoreInstrument(removed)
-		});
+		const message = `Removed ${removed.profile.ticker} from your board.`;
+		showNotice(
+			message,
+			{ label: 'Undo', run: () => restoreInstrument(removed), undoesRemoval: true },
+			`${message} Press ${undoShortcutName} to undo.`
+		);
 		// Keep keyboard users in place: focus the tile that took the removed one's spot.
 		const remainingIds = formerIds.filter((id) => id !== instrumentId);
 		void focusTile(remainingIds[Math.min(removed.formerIndex, remainingIds.length - 1)]);
@@ -325,8 +383,15 @@ add-stock flow can be tested without a server.
 		tooltipElementId: 'tile-details-tooltip'
 	};
 
-	const capacityText = $derived(`${board.profiles.length} of ${board.instrumentLimit} stocks`);
+	const capacityText = $derived(
+		`${board.instrumentCount} of ${board.instrumentLimit} stocks` +
+			(board.hiddenInstrumentIds.length > 0
+				? `, ${board.hiddenInstrumentIds.length} hidden for now`
+				: '')
+	);
 </script>
+
+<svelte:window onkeydown={handleUndoShortcut} />
 
 <div class="guest-board-screen">
 	{#if dataMode === 'fixtures'}
@@ -384,21 +449,22 @@ add-stock flow can be tested without a server.
 		</p>
 	{/if}
 
-	<div class="notices" role="status" aria-live="polite">
+	<p class="visually-hidden" role="status">{announcement}</p>
+	<div class="notices">
 		{#each notices as notice (notice.id)}
 			<p class="notice">
 				<span>{notice.message}</span>
 				{#if notice.action}
-					{@const action = notice.action}
 					<button
 						type="button"
 						class="notice-action"
-						onclick={() => {
-							dismissNotice(notice.id);
-							action.run();
-						}}
+						aria-keyshortcuts={notice.action.undoesRemoval ? 'Control+Z Meta+Z' : undefined}
+						onclick={() => runNoticeAction(notice)}
 					>
-						{action.label}
+						{notice.action.label}
+						{#if notice.action.undoesRemoval}
+							<span class="shortcut-hint" aria-hidden="true">{undoShortcutHint}</span>
+						{/if}
 					</button>
 				{/if}
 				<button
@@ -727,6 +793,12 @@ add-stock flow can be tested without a server.
 
 	.notice-action {
 		font-weight: 600;
+	}
+
+	.shortcut-hint {
+		margin-left: 0.3em;
+		font-weight: 400;
+		color: var(--text-muted-color);
 	}
 
 	.notice-dismiss {
