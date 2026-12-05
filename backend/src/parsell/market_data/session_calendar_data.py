@@ -73,14 +73,14 @@ class SessionSpan(_CalendarDataModel):
     trading day it belongs to (docs/domain/market-sessions.md)."""
 
     @property
-    def start_offset(self) -> timedelta:
+    def start_since_trading_day_midnight(self) -> timedelta:
         """Start, as time since midnight at the beginning of the trading day (negative when
         the span starts on the previous evening)."""
         offset = _time_since_midnight(self.starts_at)
         return offset - ONE_DAY if self.starts_on_previous_day else offset
 
     @property
-    def end_offset(self) -> timedelta:
+    def end_since_trading_day_midnight(self) -> timedelta:
         """End, as time since midnight at the beginning of the trading day."""
         return _time_since_midnight(self.ends_at)
 
@@ -90,7 +90,7 @@ class SessionSpan(_CalendarDataModel):
             raise ValueError("CLOSED is the absence of a session; do not list it as a span.")
         if self.starts_at.tzinfo is not None or self.ends_at.tzinfo is not None:
             raise ValueError("Span times are wall-clock times in the market's time zone.")
-        duration = self.end_offset - self.start_offset
+        duration = self.end_since_trading_day_midnight - self.start_since_trading_day_midnight
         if not timedelta(0) < duration < ONE_DAY:
             raise ValueError(
                 f"{self.session} span must end after it starts and last less than a day "
@@ -107,7 +107,7 @@ class DayHours(_CalendarDataModel):
     @model_validator(mode="after")
     def _spans_are_in_order_without_overlap(self) -> Self:
         for earlier, later in zip(self.sessions, self.sessions[1:], strict=False):
-            if earlier.end_offset > later.start_offset:
+            if earlier.end_since_trading_day_midnight > later.start_since_trading_day_midnight:
                 raise ValueError(
                     f"{later.session} starts before {earlier.session} ends; list spans in "
                     "time order without overlap."
@@ -155,7 +155,8 @@ class MarketCalendarData(_CalendarDataModel):
 
     covered_from: date
     covered_through: date
-    """Last day of verified data. Asking about a later day raises instead of guessing."""
+    """Last day of verified data, always a 31 December: data is verified a calendar year at a
+    time. Asking about a later day raises instead of guessing."""
 
     holidays: tuple[Holiday, ...] = ()
     shortened_days: tuple[ShortenedDay, ...] = ()
@@ -187,6 +188,7 @@ class MarketCalendarData(_CalendarDataModel):
             raise ValueError("covered_from is after covered_through.")
         self._check_weekly_schedules()
         self._check_special_days()
+        self._check_every_covered_year_was_entered()
         self._check_days_do_not_overlap_their_neighbours()
         return self
 
@@ -228,18 +230,48 @@ class MarketCalendarData(_CalendarDataModel):
             if isinstance(special_day, ShortenedDay):
                 self._require_day_hours(special_day.day_hours)
 
+    def _check_every_covered_year_was_entered(self) -> None:
+        """Refuse coverage moved forward without that year's holidays.
+
+        The yearly update both adds the new year's dates and moves ``covered_through``; doing
+        only the second would label every holiday of that year a normal trading day, which
+        is the guess the calendar exists to refuse (ADR 0013). Every market closes on
+        several weekdays a year, so a full covered year without a single holiday was not
+        entered. A partial first year (Tel Aviv's November and December 2025) is exempt.
+        """
+        if (self.covered_through.month, self.covered_through.day) != (12, 31):
+            raise ValueError(
+                f"covered_through is {self.covered_through}; it must be a 31 December, "
+                "because calendar data is verified one whole year at a time."
+            )
+        first_full_year = (
+            self.covered_from.year
+            if (self.covered_from.month, self.covered_from.day) == (1, 1)
+            else self.covered_from.year + 1
+        )
+        years_with_holidays = {holiday.day.year for holiday in self.holidays}
+        for year in range(first_full_year, self.covered_through.year + 1):
+            if year not in years_with_holidays:
+                raise ValueError(
+                    f"{year} is covered but lists no holidays. Add the year's published "
+                    "holidays and shortened days before moving covered_through (ADR 0013)."
+                )
+
     def _check_days_do_not_overlap_their_neighbours(self) -> None:
         """A span that starts on the previous evening must start after every day's last end,
         so each instant belongs to at most one trading day."""
         previous_evening_starts = [
-            span.start_offset + ONE_DAY
+            span.start_since_trading_day_midnight + ONE_DAY
             for day_hours in self.day_hours.values()
             for span in day_hours.sessions
             if span.starts_on_previous_day
         ]
         if not previous_evening_starts:
             return
-        latest_end = max(day_hours.sessions[-1].end_offset for day_hours in self.day_hours.values())
+        latest_end = max(
+            day_hours.sessions[-1].end_since_trading_day_midnight
+            for day_hours in self.day_hours.values()
+        )
         if latest_end > min(previous_evening_starts):
             raise ValueError(
                 "A session starting on the previous evening overlaps the end of a trading day."

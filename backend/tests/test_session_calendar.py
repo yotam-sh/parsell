@@ -15,11 +15,12 @@ from parsell.market_data.quotes import TradingSession
 from parsell.market_data.session_calendar import (
     CalendarCoverageError,
     SessionCalendar,
+    SessionCalendarError,
     SessionChange,
     UnknownMarketError,
     load_session_calendar,
 )
-from parsell.market_data.session_calendar_data import parse_session_calendar_data
+from parsell.market_data.session_calendar_data import ONE_DAY, parse_session_calendar_data
 from tests.support import SMALL_CALENDAR_TOML
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -407,6 +408,14 @@ def test_most_recent_regular_close_before_the_data_starts_raises(
         ("XTAE", israel(2026, 12, 11, 14, 0), (israel(2026, 12, 14, 9, 59), REGULAR)),
         # Around Yom Kippur: Thursday evening to Tuesday morning.
         ("XTAE", israel(2026, 9, 17, 18, 0), (israel(2026, 9, 22, 9, 59), REGULAR)),
+        # Across the switch: the last Sunday session was 28 December 2025, the first Monday
+        # to Friday week starts on 5 January 2026 (1 January is a Thursday, after hours).
+        ("XTAE", israel(2025, 12, 25, 18, 0), (israel(2025, 12, 28, 9, 59), REGULAR)),
+        ("XTAE", israel(2026, 1, 1, 18, 0), (israel(2026, 1, 5, 9, 59), REGULAR)),
+        # A Passover interim day closes at 14:25.
+        ("XTAE", israel(2026, 4, 6, 12, 0), (israel(2026, 4, 6, 14, 25), CLOSED)),
+        # The first covered day (Saturday 1 November 2025) needs no earlier data.
+        ("XTAE", israel(2025, 11, 1, 12, 0), (israel(2025, 11, 2, 9, 59), REGULAR)),
     ],
 )
 def test_next_session_change_after(
@@ -424,7 +433,9 @@ def test_next_session_change_after(
 # --- Coverage and errors ---------------------------------------------------------------------
 
 
-def test_every_answer_depending_on_a_day_past_the_data_raises(calendar: SessionCalendar) -> None:
+def test_every_answer_depending_on_a_day_outside_the_data_raises(
+    calendar: SessionCalendar,
+) -> None:
     # The US data ends on Sunday 31 December 2028. That morning needs no later data...
     assert us_session_at(calendar, new_york(2028, 12, 31, 10, 0)) is CLOSED
     # ...but from 20:00 an overnight session for Monday 1 January 2029 could start.
@@ -438,6 +449,71 @@ def test_every_answer_depending_on_a_day_past_the_data_raises(calendar: SessionC
         tel_aviv_session_at(calendar, israel(2028, 1, 3, 12, 0))
     with pytest.raises(CalendarCoverageError):
         tel_aviv_session_at(calendar, israel(2025, 10, 31, 12, 0))
+
+
+def test_every_session_boundary_in_the_data_names_a_single_instant(
+    calendar: SessionCalendar,
+) -> None:
+    # Asking at local noon resolves that day's boundaries; a boundary inside a
+    # daylight-saving transition would raise SessionCalendarError.
+    for market_identifier_code, time_zone, first_day in [
+        ("XNYS", NEW_YORK, date(2026, 1, 1)),
+        ("XTAE", ISRAEL, date(2025, 11, 1)),
+    ]:
+        day = first_day
+        while day <= calendar.covered_through(market_identifier_code):
+            noon = datetime(day.year, day.month, day.day, 12, tzinfo=time_zone)
+            calendar.active_session_for(market_identifier_code, noon)
+            day += ONE_DAY
+
+
+_MARKET_WITH_A_SUNDAY_NIGHT_SESSION_TOML = """
+schema_version = 1
+
+[sources.example]
+url = "https://example.com/hours"
+checked_on = 2026-12-05
+covers = "Test data, not a real market."
+
+[markets.night_market]
+name = "Night market"
+time_zone = "America/New_York"
+market_identifier_codes = ["XTST"]
+covered_from = 2026-03-01
+covered_through = 2026-12-31
+
+[markets.night_market.day_hours.sunday_night]
+sessions = [{ session = "regular", starts_at = STARTS_AT, ends_at = 05:00:00 }]
+
+[[markets.night_market.weekly_schedules]]
+effective_from = 2026-03-01
+day_hours_by_weekday = { sunday = "sunday_night" }
+sources = ["example"]
+"""
+
+
+@pytest.mark.parametrize(
+    ("starts_at", "transition_day"),
+    [
+        pytest.param("02:30:00", date(2026, 3, 8), id="skipped when clocks go forward"),
+        pytest.param("01:30:00", date(2026, 11, 1), id="repeated when clocks go back"),
+    ],
+)
+def test_a_boundary_inside_a_daylight_saving_transition_is_refused(
+    starts_at: str, transition_day: date
+) -> None:
+    calendar = SessionCalendar(
+        parse_session_calendar_data(
+            _MARKET_WITH_A_SUNDAY_NIGHT_SESSION_TOML.replace("STARTS_AT", starts_at)
+        )
+    )
+    # An ordinary Sunday resolves; the transition Sunday names no single instant.
+    calendar.active_session_for("XTST", new_york(2026, 6, 7, 12, 0))
+    with pytest.raises(SessionCalendarError, match="daylight-saving transition"):
+        calendar.active_session_for(
+            "XTST",
+            new_york(transition_day.year, transition_day.month, transition_day.day, 12, 0),
+        )
 
 
 def test_coverage_is_reported_per_market(calendar: SessionCalendar) -> None:

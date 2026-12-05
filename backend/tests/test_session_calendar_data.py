@@ -156,6 +156,19 @@ def test_small_calendar_used_by_the_tests_is_valid() -> None:
             id="coverage ending before it starts",
         ),
         pytest.param(
+            "covered_through = 2026-12-31",
+            "covered_through = 2027-01-15",
+            "must be a 31 December",
+            id="coverage ending partway through a year",
+        ),
+        pytest.param(
+            # The likeliest slip in the yearly update: the end date moved, no dates added.
+            "covered_through = 2026-12-31",
+            "covered_through = 2027-12-31",
+            "2027 is covered but lists no holidays",
+            id="coverage moved forward without that year's holidays",
+        ),
+        pytest.param(
             'covers = "Test data, not a real market."',
             'covers = "Test data, not a real market."\nlicence = "unknown"',
             "Extra inputs are not permitted",
