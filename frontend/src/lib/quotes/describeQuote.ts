@@ -152,6 +152,16 @@ export function describePriceStatus(status: PriceStatus): string {
 	}
 }
 
+/**
+ * What a known instrument without a price says (ADR 0008, amendment of 2026-12-05): the tile's
+ * line in place of the change, and the details card's explanation. Worded so it stays true
+ * whatever the reason (a market without a price source yet, a provider gap, sample data that
+ * withholds a market).
+ */
+export const NO_PRICE_TILE_TEXT = 'No price';
+export const NO_PRICE_EXPLANATION =
+	'Parsell has no price for this stock right now. Its tile keeps its place and size, and shows the price as soon as one arrives.';
+
 /** The ticker part of `MIC:TICKER`. */
 export function tickerOf(instrumentId: string): string {
 	const separatorIndex = instrumentId.indexOf(':');
@@ -178,4 +188,14 @@ export function buildTileAccessibleLabel(
 			describePriceStatus(status).toLowerCase()
 		].join(', ') + '.'
 	);
+}
+
+/**
+ * The accessible name of a known instrument's tile when the server has no price for it:
+ * `TEVA, Teva Pharmaceutical Industries, no price right now.`
+ */
+export function buildUnpricedTileAccessibleLabel(
+	profile: Pick<InstrumentProfile, 'ticker' | 'name'>
+): string {
+	return `${profile.ticker}, ${profile.name}, no price right now.`;
 }

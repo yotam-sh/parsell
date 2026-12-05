@@ -19,7 +19,7 @@ The browser talks only to Parsell's own API: [docs/api/contract.md](../docs/api/
 | `src/lib/board/`                      | Guest board rules (25-stock cap, saved form), the reactive `GuestBoardStore`, the screen's injectable dependencies                   |
 | `src/lib/treemap/`                    | Squarified sector layout (`layoutTreemapTiles`, `d3-hierarchy` only), the Equal grid, label fitting                                  |
 | `src/lib/color/`                      | OKLCH maths and contrast, the diverging change scale with session dimming                                                            |
-| `src/lib/quotes/`                     | Staleness classification, wording and number formatting, the market-status line                                                      |
+| `src/lib/quotes/`                     | Staleness classification, wording and number formatting, the market-status line, the note on stocks without a price                  |
 | `src/lib/components/`                 | Svelte components; `InstrumentTile.svelte` is shared by both views                                                                   |
 | `src/lib/motion/`                     | Layout enter and exit transitions, reduced-motion handling                                                                           |
 | `src/lib/theme/`                      | The test that reads the color tokens in `src/app.css` and checks every text token for 4.5:1 on every surface                         |
@@ -51,8 +51,10 @@ uv run uvicorn parsell.app:create_app --factory --port 8000
 ```
 
 Add `PARSELL_FIXTURE_SCENARIO=us_post_market` (or `israel_morning`, `us_pre_market`,
-`us_regular`, `weekend`) to `.env` to see each session state, and
-`PARSELL_FIXTURE_TICK_INTERVAL_SECONDS=0` to freeze prices; restart the backend after a change.
+`us_regular`, `weekend`) to `.env` to see each session state,
+`PARSELL_FIXTURE_TICK_INTERVAL_SECONDS=0` to freeze prices, and
+`PARSELL_FIXTURE_MARKETS_WITHOUT_PRICES=XTAE` to see Tel Aviv stocks as known but without a
+price (live mode's state until a Tel Aviv source exists); restart the backend after a change.
 Then the frontend, from here (`npm install` once first):
 
 ```sh
@@ -138,16 +140,33 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
   Once shown, the notice stays until the page is reloaded, even if the server later switches
   to live data: erring towards "sample" is the safe direction.
 - **Connection**: while the socket reconnects, a notice says live prices are paused.
+- **Stocks without a price** (ADR 0008, amendment of 2026-12-05): a stock the live snapshot
+  lists in `unpriced_instrument_ids` is known (it has a profile) but has no price right now, as
+  every Tel Aviv stock will in live mode until a compliant source exists. Its tile **keeps its
+  place and normal size** and is drawn in a mid gray (`--unpriced-tile-background-color`,
+  OKLCH 0.48) with its ticker and "No price" (`--unpriced-tile-text-color`, 6.2:1); the gray is
+  at least 0.15 in OKLab from the flat-move neutral and the dimmed one, and the same in the
+  color-blind palette (`uiColorTokens.test.ts`). "No price" takes the change's place and, like
+  the change, drops on tiles too small for it. The tile's accessible name is "TEVA, Teva
+  Pharmaceutical Industries, no price right now."; its details card shows a "No price" pill
+  and explains it. A note above the board names the stocks without prices ("No Tel Aviv prices
+  right now: TEVA, NICE and ESLT." when every shown stock of a market lacks one, otherwise "No
+  price right now for TEVA."), worded "right now", never "yet", so it stays true whatever the
+  reason. The gray is not in the legend: it is not a value on the scale. Sector headers average
+  only tiles with a price, and the heading's session chips name only markets with a quote.
+  When a later `updates` message brings a quote, the tile becomes an ordinary tile; a later
+  snapshot that lists a shown stock as unpriced turns it gray again. Sample data:
+  `PARSELL_FIXTURE_MARKETS_WITHOUT_PRICES=XTAE` (backend README).
 - **Unknown instruments**: a saved stock the server returns no profile for, or one the live
-  stream reports as unknown, is hidden for this visit and stays on the saved board; a notice
-  offers "Remove from board", and only that removes it. Today's contract cannot tell "unknown"
-  from "no price right now" (a provider gap); a backend contract follow-up will separate them,
-  after which only truly unknown instruments need the notice.
+  snapshot lists in `unknown_instrument_ids`, is hidden for this visit and stays on the saved
+  board; a notice says "Parsell no longer recognizes TEVA (it may have been delisted or
+  renamed). It is hidden for this visit and stays on your board." and offers "Remove from
+  board", and only that removes it.
 
 ## Keyboard and screen readers
 
 Every tile is a button named with its ticker, name, change and baseline, price, session and
-price status. Hover or focus shows the details tooltip (`aria-describedby`) beside the tile, never
+price status (a stock without a price: its ticker, name and "no price right now"). Hover or focus shows the details tooltip (`aria-describedby`) beside the tile, never
 over it when any side has room (`placeFloatingPanel.ts`): level with the pointer, or with the
 tile's top when the tile was reached by keyboard. Enter, Space or the
 context-menu key opens the tile menu (details and "Remove"); Escape closes it and returns focus.
@@ -205,7 +224,7 @@ remains, because it marks which price changed.
 | Budget                   | How it is measured                                                                                                                                                                                                                                                                                       |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | JavaScript on first load | `npm run build && npm run measure:bundle`: every module the SPA fallback page preloads plus the static imports of the `/` page, gzip level 9 (Starlette's `GZipMiddleware` default)                                                                                                                      |
-| Treemap visible          | User Timing mark `parsell:treemap-visible`, set after the first frame that shows every tile with a price. Read it with `performance.getEntriesByName('parsell:treemap-visible')` after a cold load of a production build                                                                                 |
+| Treemap visible          | User Timing mark `parsell:treemap-visible`, set after the first frame that shows every tile settled: with its price, or saying "No price" when the server has none. Read it with `performance.getEntriesByName('parsell:treemap-visible')` after a cold load of a production build                       |
 | One price tick           | User Timing measure `parsell:apply-live-message` wraps applying each live message and flushing the DOM; only the latest stays in the timeline, so collect them with a `PerformanceObserver`. The harness's `measureTicks(iterations, quotesPerMessage)` adds forced style and layout on a 200-tile board |
 | Re-layout at 200 tiles   | The harness's `measureRelayout(rounds)` removes and re-adds a tile per round and records frame intervals, long animation frames and the commit cost                                                                                                                                                      |
 
@@ -216,6 +235,12 @@ the dev server it always exists; for production numbers build with
 or a browser driver. A normal build answers "not found" there and contains none of the harness
 code: `__PARSELL_PERFORMANCE_HARNESS__` (set in `vite.config.ts`) is `false`, so the bundler
 drops it (`grep -r parsellPerformanceHarness build/` finds nothing).
+
+### First-load JavaScript after the change-window and "No price" change (2026-12-05)
+
+**65.7 KB** gzip of the 100 KB budget (64.7 KB after visual pass 2, below), measured with
+`npm run measure:bundle` on the production build. The other rows were not measured again for
+this change.
 
 ### Latest numbers (2026-12-05, M4 visual pass 2)
 

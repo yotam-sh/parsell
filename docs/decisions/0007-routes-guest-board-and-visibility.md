@@ -1,6 +1,6 @@
 # 0007. Routes, the guest board, and per-map visibility
 
-- Status: Accepted (amended 2026-12-04)
+- Status: Accepted (amended 2026-12-05)
 - Date: 2026-12-03
 - Deciders: owner, lead
 
@@ -82,3 +82,15 @@ The example board holds 20 stocks, which equalled the guest limit, so a first-ti
 to remove a stock before adding one. The owner raised the guest limit to **25**: the example
 stays a rich first impression and leaves five free slots. The cost is at most five more
 symbols per guest on the data quotas.
+
+## Amendment (2026-12-05): only unknown instruments are hidden
+
+The contract follow-up promised above has landed: the live snapshot now lists known
+instruments without a price (`unpriced_instrument_ids`) apart from identifiers the server does
+not know (`unknown_instrument_ids`) ([API contract](../api/contract.md#live-quotes-websocket-apilive)).
+The guest board now hides only **unknown** instruments (no profile, or listed as unknown by the
+live stream), with the same treatment as before: hidden for this visit, kept in place on the
+saved board, counted toward the limit, and removed only through "Remove from board". The notice
+now says "Parsell no longer recognizes TEVA (it may have been delisted or renamed)." Known
+stocks without a price are **never hidden**: they stay on the board as gray "No price" tiles
+([ADR 0008, amendment of 2026-12-05](0008-treemap-sizing-and-color.md#amendment-2026-12-05-known-stocks-without-a-price-and-no-trade-since-the-close)).

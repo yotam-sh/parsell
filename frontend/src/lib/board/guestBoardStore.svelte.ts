@@ -3,9 +3,11 @@
  * changes it, then their own list, kept in this browser's `localStorage`. Saving to an account
  * arrives with sign-up in milestone M5.
  *
- * Instruments the server has nothing for right now are hidden for this visit, never deleted:
- * with live providers a brief gap looks the same as an unknown instrument, and a guest must not
- * lose their stocks to it. Only the guest removes a stock from the saved board.
+ * Instruments the server does not know (no profile, or unknown to the live stream) are hidden
+ * for this visit, never deleted: an identifier can come back (a data-source fix, a vendor's
+ * list catching up), and a guest must not lose their stocks to it. Only the guest removes a
+ * stock from the saved board. Known stocks without a price are not hidden at all: the screen
+ * keeps them as "No price" tiles (ADR 0008, amendment of 2026-12-05).
  */
 import type { Board, BoardView, InstrumentId, InstrumentProfile } from '#lib/api/types.ts';
 import {
@@ -53,7 +55,7 @@ export class GuestBoardStore {
 	/** `false` when the browser refused to store the board (private mode, storage disabled). */
 	persistenceWorks = $state(true);
 	/**
-	 * Instruments on the board that are not shown this visit because the server had no data for
+	 * Instruments on the board that are not shown this visit because the server does not know
 	 * them. They stay in the saved board, in place, and count toward the limit.
 	 */
 	hiddenInstrumentIds = $state.raw<InstrumentId[]>([]);

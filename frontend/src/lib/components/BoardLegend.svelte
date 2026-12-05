@@ -2,7 +2,9 @@
 @component
 The key to the board, in the board card's footer: the color scale, what dimming and the session
 icons mean, the status cues (corner mark, dashed edge) and the sector "*". Colors are sampled
-from the same scale as tiles. Which markets are open is said in the board's heading.
+from the same scale as tiles. Which markets are open is said in the board's heading. The gray
+"No price" tile is deliberately absent: it is not a value on the scale, and the note above the
+board explains it whenever such tiles are shown.
 -->
 <script lang="ts">
 	import {

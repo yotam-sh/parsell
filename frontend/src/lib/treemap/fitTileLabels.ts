@@ -60,6 +60,12 @@ export interface TileLabelInputs {
 	tickerLength: number;
 	/** Characters in the formatted change, for example 6 for `+1.23%`. */
 	changeTextLength: number;
+	/**
+	 * Whether the change line holds words rather than a signed number: "No price" on a known
+	 * stock without a price. Words are narrower than tabular digits, so they are estimated like
+	 * a name; with the digit estimate "No price" would leave many small gray tiles unexplained.
+	 */
+	changeIsWords?: boolean;
 	/** Characters in the formatted price, for example 7 for `$285.20`. */
 	priceTextLength: number;
 	/** Characters in the status badge (`Delayed 15m`), or 0 when the tile has no badge. */
@@ -172,7 +178,10 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	const fitsLine = (textWidth: number, lineHeight: number) =>
 		textWidth <= innerWidth && usedHeight + lineHeight <= innerHeight;
 
-	const changeWidth = inputs.changeTextLength * DIGIT_CHARACTER_WIDTH_EM * detailFontPx;
+	const changeCharacterWidthEm = inputs.changeIsWords
+		? NAME_CHARACTER_WIDTH_EM
+		: DIGIT_CHARACTER_WIDTH_EM;
+	const changeWidth = inputs.changeTextLength * changeCharacterWidthEm * detailFontPx;
 	if (!fitsLine(changeWidth, detailLineHeight)) {
 		// No room for a second line: a wide enough tile puts the change beside the ticker.
 		const tickerLineWidth =

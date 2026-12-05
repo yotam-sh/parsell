@@ -61,14 +61,22 @@ describe('reduceLiveServerMessage', () => {
 		]);
 	});
 
-	it('passes on unknown instruments from a snapshot', () => {
+	it('splits a snapshot three ways: priced, known but unpriced, and unknown', () => {
 		const effect = reduceLiveServerMessage(new Map(), {
 			type: 'snapshot',
 			quotes: [apple],
-			unpriced_instrument_ids: [],
+			unpriced_instrument_ids: ['XTAE:TEVA'],
 			unknown_instrument_ids: ['XNAS:GONE']
 		});
+		expect(effect.replacements).toEqual([{ quote: apple, priceMove: null }]);
+		expect(effect.unpricedInstrumentIds).toEqual(['XTAE:TEVA']);
 		expect(effect.unknownInstrumentIds).toEqual(['XNAS:GONE']);
+	});
+
+	it('reports neither unpriced nor unknown instruments for updates, which carry only quotes', () => {
+		const effect = reduceLiveServerMessage(new Map(), { type: 'updates', quotes: [teva] });
+		expect(effect.unpricedInstrumentIds).toEqual([]);
+		expect(effect.unknownInstrumentIds).toEqual([]);
 	});
 
 	it('surfaces server errors without changing quotes', () => {
@@ -76,6 +84,7 @@ describe('reduceLiveServerMessage', () => {
 			reduceLiveServerMessage(new Map(), { type: 'error', message: 'Expected a watch message' })
 		).toEqual({
 			replacements: [],
+			unpricedInstrumentIds: [],
 			unknownInstrumentIds: [],
 			serverErrorMessage: 'Expected a watch message'
 		});

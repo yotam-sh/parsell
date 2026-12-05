@@ -206,4 +206,22 @@ describe('fitTileLabels', () => {
 		}
 		expect(unchangedCount / sampleCount).toBeGreaterThan(0.8);
 	});
+
+	it('estimates "No price" as words, so a small gray tile can still say it beside its ticker', () => {
+		// A phone-sized tile: room for one line only, the ticker and a short text beside it.
+		const unpricedTile = {
+			width: 96,
+			height: 32,
+			tickerLength: 4,
+			changeTextLength: 'No price'.length,
+			priceTextLength: 0,
+			statusBadgeLength: 0,
+			hasSessionIcon: false,
+			hasStatusCue: false
+		};
+		expect(fitTileLabels(unpricedTile).showChange).toBe(false);
+		const fit = fitTileLabels({ ...unpricedTile, changeIsWords: true });
+		expect(fit.showChange).toBe(true);
+		expect(fit.changeBesideTicker).toBe(true);
+	});
 });
