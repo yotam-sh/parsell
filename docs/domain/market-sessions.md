@@ -178,6 +178,8 @@ The frontend's allowances past the designed delay are **5 minutes in the regular
 and **30 minutes in extended hours**, where minutes without a trade are normal
 (`frontend/src/lib/quotes/classifyPriceStatus.ts`, [ADR 0008 amendment](../decisions/0008-treemap-sizing-and-color.md)).
 A closed market's price is never called stale, and an end-of-day source is labelled as such.
+Neither is an extended-hours quote whose `change_window` is `regular_session`: it has not
+traded since the close, so its price is the close by design ([below](#change--and-its-baseline)).
 
 ## Change % and its baseline
 
@@ -195,20 +197,50 @@ Tile color is the percentage change from a baseline close to the latest price.
     which carries few extended-hours trades ([ADR 0012](../decisions/0012-free-tier-source-matrix.md)).
 - **Closed:** the tile shows the last regular session's move.
 
-| When | Latest price from | Baseline | What the color shows | Presentation ([ADR 0008](../decisions/0008-treemap-sizing-and-color.md)) |
-|---|---|---|---|---|
-| Regular session, day D | Regular | Close of D-1 | The day's move, as on finviz | Full strength |
-| Post-market, day D, after a post-market trade | Post-market | Close of D | The after-hours reaction only (earnings releases stand out) | Dimmed, sunset icon |
-| Overnight, evening of D, after an extended-hours trade | Overnight or post-market | Close of D | Continues the after-hours move | Dimmed, moon icon |
-| Pre-market, day D+1, after an extended-hours trade | Pre-market or earlier | Close of D | The move since yesterday's close | Dimmed, sunrise icon |
-| Any extended session, no trade since the close of D | The close of D | Close of D-1 | Day D's regular-session move | Dimmed, that session's icon |
-| Closed (weekend, holiday) | Last regular close | The close before it | The last regular session's move | Dimmed, no icon |
+| When | Latest price from | Baseline | What the color shows | `change_window` | Presentation ([ADR 0008](../decisions/0008-treemap-sizing-and-color.md)) |
+|---|---|---|---|---|---|
+| Regular session, day D | Regular | Close of D-1 | The day's move, as on finviz | `regular_session` | Full strength |
+| Post-market, day D, after a post-market trade | Post-market | Close of D | The after-hours reaction only (earnings releases stand out) | `since_regular_close` | Dimmed, sunset icon |
+| Overnight, evening of D, after an extended-hours trade | Overnight or post-market | Close of D | Continues the after-hours move | `since_regular_close` | Dimmed, moon icon |
+| Pre-market, day D+1, after an extended-hours trade | Pre-market or earlier | Close of D | The move since yesterday's close | `since_regular_close` | Dimmed, sunrise icon |
+| Any extended session, no trade since the close of D | The close of D | Close of D-1 | Day D's regular-session move | `regular_session` | Dimmed, that session's icon |
+| Closed (weekend, holiday) | Last regular close | The close before it | The last regular session's move | `regular_session` | Dimmed, no icon |
 
 Why this definition: extended-hours sessions are where earnings and news reactions happen,
 and they are invisible if the after-hours move is blended into the day's move. Dimming every
 non-regular state makes it obvious that main hours are off, and the icon says which session
 the market is in now (the staleness marker shows when the price itself is older). When nothing trades, the most meaningful summary is how the last
 regular session ended. The day's regular-session change is always available in the tooltip.
+
+**In the quote.** `Quote.change_window` says which row applies, so the UI never infers it
+from `session` alone:
+
+- `regular_session`: `change_percent` is a regular session's move, the current one in the
+  regular session and otherwise the most recent one; `baseline_close` is the close before
+  that session. During extended hours this means **no trade since the close**: normal for
+  thinly traded stocks, and not staleness, even though `priced_at` is as old as the close.
+- `since_regular_close`: the move since the most recent regular close, from trades after
+  it; `baseline_close` is that close. The model rejects it outside pre-market, post-market
+  and overnight.
+
+In both, `regular_session_change_percent` is the move of the current or most recent regular
+session (for `regular_session`, the same move as `change_percent`).
+
+**One implementation.** `quote_after_trade` in
+`backend/src/parsell/market_data/change_baseline.py` applies the rule to one trade at a time.
+The fixture gateway's simulated ticks use it, and M2's quote service is to run every live
+trade through it. "Since the close" means strictly after `SessionCalendar.most_recent_regular_close`,
+so the closing print at the close instant belongs to the regular session. The quote's session
+is the market's session when the trade becomes known, so a 15-minute-delayed TASE trade from
+17:20 arrives as a `closed` quote at 17:35, still measuring its regular session. Edge cases
+are in the function's docstring and tested in `backend/tests/test_change_baseline.py`.
+
+**Open for M2.** Entering a closed market after extended-hours trades (Friday 20:00 New York,
+the evening before a holiday, 17:00 after an early close) returns a tile to the last regular
+session's move, whose price is older than the after-hours trade the page already has; the
+live protocol's never-older rule would drop that update. The next extended session (Sunday
+20:00) should show the Friday trade again, which a quote alone does not remember. Both are
+open questions in the [API contract](../api/contract.md#open-questions-for-m2).
 
 TASE has no extended sessions, so its tiles are either full strength (regular session) or
 dimmed without an icon (closed), and its baseline is the previous trading day's close. On a

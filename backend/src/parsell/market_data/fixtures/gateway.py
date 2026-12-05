@@ -4,7 +4,15 @@ Quotes are derived from ``instruments.json`` according to the session each instr
 during the configured scenario, following the change-% baseline rules in
 docs/domain/market-sessions.md. While a page watches instruments, a background loop nudges
 the prices of a few tradable ones at a fixed interval, so live updates can be developed and
-tested without any provider.
+tested without any provider. Every simulated trade goes through ``quote_after_trade``, the
+baseline rule live mode will use.
+
+Two clocks meet here. Sessions come from the scenario's fixed instant (a winter week in
+January 2026), while ``priced_at`` is stamped in real time so tiles never look stale. Each
+quote therefore keeps a fixed *scenario age*: how long before the scenario instant its price
+was set. A quote is stamped ``now - age`` for the page, and seen at ``instant - age`` by the
+session calendar. Scenario time never advances, so a long-running server stays in its
+scenario.
 """
 
 import asyncio
@@ -17,10 +25,11 @@ from importlib import resources
 
 from pydantic import Field
 
+from parsell.market_data.change_baseline import quote_after_trade
 from parsell.market_data.fixtures.scenarios import (
     TEL_AVIV_MARKET_IDENTIFIER_CODE,
     FixtureScenario,
-    session_in_scenario,
+    instant_of_scenario,
 )
 from parsell.market_data.instruments import (
     InstrumentId,
@@ -31,11 +40,13 @@ from parsell.market_data.instruments import (
 )
 from parsell.market_data.quotes import (
     EXTENDED_HOURS_SESSIONS,
+    ChangeWindow,
     Freshness,
     Quote,
     TradingSession,
     percent_change,
 )
+from parsell.market_data.session_calendar import load_session_calendar
 from parsell.models import ParsellModel
 
 FIXTURE_PROVIDER_NAME = "fixtures"
@@ -86,7 +97,9 @@ class _FixtureInstrument:
     extended_change_percent: float
 
     @property
-    def most_recent_regular_close(self) -> float:
+    def most_recent_close_price(self) -> float:
+        """Close of the most recent regular session (during a regular session, the price
+        that session has reached)."""
         return self.previous_close * (1 + self.regular_change_percent / 100)
 
 
@@ -180,15 +193,20 @@ class FixtureMarketDataGateway:
                 which keeps screenshots and tests deterministic.
             random_seed: Seed for simulated price moves, so runs are repeatable.
         """
-        self._scenario = scenario
+        self._scenario_instant = instant_of_scenario(scenario)
+        self._session_calendar = load_session_calendar()
         self._tick_interval_seconds = tick_interval_seconds
         self._random = random.Random(random_seed)
         self._instruments_by_id = load_fixture_instruments()
         reference_time = datetime.now(UTC)
-        self._latest_quotes_by_id: dict[InstrumentId, Quote] = {
-            instrument_id: self._build_initial_quote(instrument, reference_time)
-            for instrument_id, instrument in self._instruments_by_id.items()
-        }
+        self._scenario_price_age_by_id: dict[InstrumentId, timedelta] = {}
+        self._latest_quotes_by_id: dict[InstrumentId, Quote] = {}
+        for instrument_id, instrument in self._instruments_by_id.items():
+            initial_quote, scenario_price_age = self._build_initial_quote(instrument)
+            self._latest_quotes_by_id[instrument_id] = initial_quote.model_copy(
+                update={"priced_at": reference_time - scenario_price_age}
+            )
+            self._scenario_price_age_by_id[instrument_id] = scenario_price_age
         self._subscriptions: set[FixtureQuoteSubscription] = set()
         self._tick_task: asyncio.Task[None] | None = None
 
@@ -240,11 +258,16 @@ class FixtureMarketDataGateway:
             if instrument_id in self._latest_quotes_by_id
         ]
         if self._tick_interval_seconds == 0:
-            # Frozen prices (screenshots) must still look freshly priced; otherwise every
-            # tile would turn stale as the process ages (staleness rule, market-sessions.md).
+            # Frozen prices (screenshots) must keep their age; otherwise every tile would
+            # turn stale as the process ages (staleness rule, market-sessions.md).
             reference_time = datetime.now(UTC)
             latest_quotes = [
-                quote.model_copy(update={"priced_at": _priced_at_for(quote, reference_time)})
+                quote.model_copy(
+                    update={
+                        "priced_at": reference_time
+                        - self._scenario_price_age_by_id[quote.instrument_id]
+                    }
+                )
                 for quote in latest_quotes
             ]
         return latest_quotes
@@ -296,65 +319,76 @@ class FixtureMarketDataGateway:
             await asyncio.sleep(self._tick_interval_seconds)
             self.publish_simulated_tick()
 
-    def _build_initial_quote(
-        self, instrument: _FixtureInstrument, reference_time: datetime
-    ) -> Quote:
+    def _build_initial_quote(self, instrument: _FixtureInstrument) -> tuple[Quote, timedelta]:
+        """The instrument's quote at the scenario instant, and its scenario age."""
         profile = instrument.profile
-        session = session_in_scenario(self._scenario, profile.market_identifier_code)
+        session = self._session_calendar.active_session_for(
+            profile.market_identifier_code, self._scenario_instant
+        )
+        freshness, delay_minutes = _freshness_for(profile.market_identifier_code)
+        most_recent_close_price = round(instrument.most_recent_close_price, 4)
+        previous_close = round(instrument.previous_close, 4)
         if session in EXTENDED_HOURS_SESSIONS:
-            # Extended hours: measured from the most recent regular close (market-sessions.md).
-            baseline_close = instrument.most_recent_regular_close
-            last_price = baseline_close * (1 + instrument.extended_change_percent / 100)
+            # Traded since the close: measured from that close (market-sessions.md).
+            change_window = ChangeWindow.SINCE_REGULAR_CLOSE
+            baseline_close = most_recent_close_price
+            last_price = round(
+                most_recent_close_price * (1 + instrument.extended_change_percent / 100), 4
+            )
         else:
             # Regular session, or closed: the most recent regular session's move.
-            baseline_close = instrument.previous_close
-            last_price = instrument.most_recent_regular_close
-        freshness, delay_minutes = _freshness_for(profile.market_identifier_code)
-        priced_at = _priced_at_from(session, delay_minutes, reference_time)
-        return Quote(
+            change_window = ChangeWindow.REGULAR_SESSION
+            baseline_close = previous_close
+            last_price = most_recent_close_price
+        scenario_price_age = (
+            CLOSED_MARKET_PRICE_AGE
+            if session is TradingSession.CLOSED
+            else timedelta(minutes=delay_minutes)
+        )
+        quote = Quote(
             instrument_id=profile.instrument_id,
-            last_price=round(last_price, 4),
+            last_price=last_price,
             currency_code=profile.currency_code,
-            baseline_close=round(baseline_close, 4),
-            regular_session_change_percent=instrument.regular_change_percent,
+            baseline_close=baseline_close,
+            change_window=change_window,
+            # Computed from the rounded prices, so it is exactly the regular-session move a
+            # ``regular_session`` quote's color shows.
+            regular_session_change_percent=percent_change(previous_close, most_recent_close_price),
             session=session,
             freshness=freshness,
             delay_minutes=delay_minutes,
-            priced_at=priced_at,
+            priced_at=self._scenario_instant - scenario_price_age,
             source_provider=FIXTURE_PROVIDER_NAME,
         )
+        return quote, scenario_price_age
 
     def _move_price(self, quote: Quote) -> Quote:
+        """Simulate one trade near the current price, applying the shared baseline rule in
+        scenario time, then stamp the result in real time."""
         volatility = (
             REGULAR_SESSION_TICK_VOLATILITY
             if quote.session is TradingSession.REGULAR
             else EXTENDED_HOURS_TICK_VOLATILITY
         )
         moved_price = round(quote.last_price * (1 + self._random.gauss(0, volatility)), 4)
-        update: dict[str, object] = {
-            "last_price": moved_price,
-            "priced_at": datetime.now(UTC) - timedelta(minutes=quote.delay_minutes),
-        }
-        if quote.session is TradingSession.REGULAR:
-            # During the regular session the regular move is the live move.
-            update["regular_session_change_percent"] = percent_change(
-                quote.baseline_close, moved_price
-            )
-        return quote.model_copy(update=update)
-
-
-def _priced_at_from(
-    session: TradingSession, delay_minutes: int, reference_time: datetime
-) -> datetime:
-    """A plausible venue time: the close for closed markets, otherwise just now (minus the
-    source's designed delay)."""
-    if session is TradingSession.CLOSED:
-        return reference_time - CLOSED_MARKET_PRICE_AGE
-    return reference_time - timedelta(minutes=delay_minutes)
-
-
-def _priced_at_for(quote: Quote, reference_time: datetime) -> datetime:
-    return _priced_at_from(quote.session, quote.delay_minutes, reference_time)
+        source_delay = timedelta(minutes=quote.delay_minutes)
+        quote_in_scenario_time = quote.model_copy(
+            update={
+                "priced_at": self._scenario_instant
+                - self._scenario_price_age_by_id[quote.instrument_id]
+            }
+        )
+        moved_quote = quote_after_trade(
+            quote_in_scenario_time,
+            moved_price,
+            # The trade the source reports now happened its designed delay ago.
+            self._scenario_instant - source_delay,
+            now=self._scenario_instant,
+            session_calendar=self._session_calendar,
+        )
+        scenario_price_age = self._scenario_instant - moved_quote.priced_at
+        self._scenario_price_age_by_id[quote.instrument_id] = scenario_price_age
+        return moved_quote.model_copy(update={"priced_at": datetime.now(UTC) - scenario_price_age})
 
 
 def _freshness_for(market_identifier_code: str) -> tuple[Freshness, int]:

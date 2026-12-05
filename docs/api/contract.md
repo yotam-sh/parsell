@@ -1,6 +1,6 @@
 # API contract
 
-Last updated: 2026-12-03. Owner: lead. Source of truth for types: the OpenAPI document at
+Last updated: 2026-12-05. Owner: lead. Source of truth for types: the OpenAPI document at
 `/api/openapi.json` (export with `uv run parsell export-openapi`), which also contains the
 live WebSocket message schemas and every field's description. This page explains the
 behavior those types cannot express.
@@ -35,9 +35,10 @@ A `Quote` always says **when** its price was set and **how fresh** it is by desi
 | Field | Meaning |
 |---|---|
 | `last_price`, `currency_code` | Latest price in major units (shekels, never agorot) |
-| `baseline_close` | The close `change_percent` is measured from, chosen per session ([rules](../domain/market-sessions.md#change--and-its-baseline)) |
+| `baseline_close` | The close `change_percent` is measured from; `change_window` says which ([rules](../domain/market-sessions.md#change--and-its-baseline)) |
 | `change_percent` | Colors the tile. Computed by the server; the frontend never re-derives it |
-| `regular_session_change_percent` | How the current or last regular session moved; for tooltips during extended hours |
+| `change_window` | What `change_percent` measures. `regular_session`: a regular session's move, the current one when `session` is `regular`, otherwise the most recent one (closed market, or extended hours with **no trade since the close**); `baseline_close` is the close before that session. `since_regular_close`: the move since the most recent regular close, from extended-hours trades; only when `session` is `pre_market`, `post_market` or `overnight` (the server rejects it otherwise). Word the change from this field, never from `session` alone. `regular_session` during extended hours is not staleness: the price is the close by design |
+| `regular_session_change_percent` | How the current or last regular session moved; for tooltips during extended hours. The same move as `change_percent` when `change_window` is `regular_session` |
 | `session` | `pre_market`, `regular`, `post_market`, `overnight`, `closed`; drives dimming and the session icon ([ADR 0008](../decisions/0008-treemap-sizing-and-color.md)) |
 | `freshness`, `delay_minutes` | `real_time` (delay 0), `delayed` (delay > 0), or `end_of_day`. The server rejects contradictory combinations |
 | `priced_at` | When the venue set the price, timezone-aware. The frontend derives **staleness** from it |
@@ -103,3 +104,18 @@ shown on demand:
 (default 1.5). Closed markets never tick. `0` freezes prices for repeatable screenshots;
 frozen quotes are re-stamped with the current time on every read, so tiles never age into
 looking stale.
+
+## Open questions for M2
+
+Known gaps in this contract that live data will meet; each needs a decision before live mode
+ships.
+
+- **Entering a closed market after extended-hours trades.** At Friday 20:00 New York (and the
+  evening before a holiday, or 17:00 after an early close) a tile showing
+  `since_regular_close` must return to the last regular session's move
+  ([rules](../domain/market-sessions.md#change--and-its-baseline)). That quote's price is the
+  regular close, so its `priced_at` is older than the after-hours trade the page already has,
+  and ordering guarantee 3 above would drop it. Options: stamp such quotes differently,
+  order updates by a server sequence instead of `priced_at`, or keep the after-hours price
+  while closed. Relatedly, the next extended session (Sunday 20:00) should show Friday's
+  after-hours trade again, which the quote service must remember outside the `Quote`.
