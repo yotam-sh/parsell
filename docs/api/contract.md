@@ -152,6 +152,14 @@ ships.
   order updates by a server sequence instead of `priced_at`, or keep the after-hours price
   while closed. Relatedly, the next extended session (Sunday 20:00) should show Friday's
   after-hours trade again, which the quote service must remember outside the `Quote`.
+- **How each adapter knows "no trade since the close".** `quote_after_trade` decides it by
+  comparing a trade's timestamp with the most recent regular close, so an adapter must deliver
+  real trade times and the official close. Vendors differ: a quote endpoint's "last price"
+  may skip extended-hours trades that are not last-sale eligible (sale condition `T`), or may
+  simply be the close, and the closing cross is usually stamped a little after 16:00:00.000,
+  so its timestamp alone does not mark it as the close. Each adapter must state which of
+  these holds for its source and seed every quote with the official close before applying
+  later trades.
 - **A priced instrument losing its price source mid-stream.** `unpriced_instrument_ids` exists
   only in a `snapshot`; `updates` cannot yet say that an instrument a page already shows
   priced has lost its source (a provider outage, a revoked key). Until that is decided, its
