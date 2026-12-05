@@ -56,9 +56,9 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 	}: Props = $props();
 
 	/** Header strip height; groups too small for it get none (the tooltip names the sector). */
-	const GROUP_HEADER_HEIGHT_PX = 24;
-	/** The header's font size (0.8125rem), for estimating what fits. */
-	const GROUP_HEADER_FONT_PX = 13;
+	const GROUP_HEADER_HEIGHT_PX = 26;
+	/** The header's font size (0.875rem), for estimating what fits. */
+	const GROUP_HEADER_FONT_PX = 14;
 
 	const layout = $derived(
 		layoutTreemapTiles(profiles, {
@@ -137,6 +137,7 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 			})}
 			<div
 				class="sector-header"
+				class:compact={headerFit.compact}
 				title={GROUP_CHANGE_EXPLANATION}
 				style:transform="translate({group.x}px, {group.y}px)"
 				style:width="{group.width}px"
@@ -210,12 +211,17 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 		align-items: center;
 		justify-content: flex-start;
 		gap: 0.5rem;
-		padding: 0 2px 3px;
-		font-size: 0.8125rem;
+		padding: 0 2px 4px;
+		font-size: 0.875rem;
 		line-height: 1;
 		color: var(--text-color);
 		white-space: nowrap;
 		overflow: hidden;
+	}
+
+	/* No form of the name fits at full size: a step smaller instead of an ellipsis. */
+	.sector-header.compact {
+		font-size: 0.75rem;
 	}
 
 	.sector-name {

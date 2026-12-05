@@ -79,6 +79,11 @@ export interface TileLabelFit {
 	showStatusBadge: boolean;
 	showPrice: boolean;
 	showName: boolean;
+	/**
+	 * The change sits on the ticker's line instead of under it: a wide, short tile (a phone's
+	 * small caps) has room for one line only, and the move matters more than the second line.
+	 */
+	changeBesideTicker: boolean;
 	/** Draw the status cue (dashed edge or corner mark); `false` when the tile needs none. */
 	showStatusCue: boolean;
 	/** Side of the corner mark, in CSS pixels. */
@@ -94,8 +99,12 @@ const NOTHING_FITS: Omit<
 	showChange: false,
 	showStatusBadge: false,
 	showPrice: false,
-	showName: false
+	showName: false,
+	changeBesideTicker: false
 };
+
+/** Space between the ticker and a change beside it. */
+const BESIDE_TICKER_GAP_EM = 0.4;
 
 function clamp(value: number, minimum: number, maximum: number): number {
 	return Math.min(maximum, Math.max(minimum, value));
@@ -161,9 +170,16 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	const fitsLine = (textWidth: number, lineHeight: number) =>
 		textWidth <= innerWidth && usedHeight + lineHeight <= innerHeight;
 
-	if (
-		!fitsLine(inputs.changeTextLength * DIGIT_CHARACTER_WIDTH_EM * detailFontPx, detailLineHeight)
-	) {
+	const changeWidth = inputs.changeTextLength * DIGIT_CHARACTER_WIDTH_EM * detailFontPx;
+	if (!fitsLine(changeWidth, detailLineHeight)) {
+		// No room for a second line: a wide enough tile puts the change beside the ticker.
+		const tickerLineWidth =
+			tickerWidth + (fit.showSessionIcon ? SESSION_ICON_WIDTH_EM * tickerFontPx : 0);
+		const besideWidth = tickerLineWidth + BESIDE_TICKER_GAP_EM * tickerFontPx + changeWidth;
+		if (besideWidth <= innerWidth && detailLineHeight <= innerHeight) {
+			fit.showChange = true;
+			fit.changeBesideTicker = true;
+		}
 		return fit;
 	}
 	fit.showChange = true;

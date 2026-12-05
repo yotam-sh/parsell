@@ -35,6 +35,31 @@ describe('fitTileLabels', () => {
 		expect(visibleLines({ ...AAPL_LABELS, width: 70, height: 44 })).toEqual(['ticker', 'change']);
 	});
 
+	it('puts the change beside the ticker on a wide tile with room for one line only', () => {
+		const wideShortTile = { ...AAPL_LABELS, width: 110, height: 26 };
+		expect(visibleLines(wideShortTile)).toEqual(['ticker', 'change']);
+		expect(fitTileLabels(wideShortTile).changeBesideTicker).toBe(true);
+		// With room for two lines the change goes under the ticker, as everywhere else.
+		expect(fitTileLabels({ ...AAPL_LABELS, width: 110, height: 44 }).changeBesideTicker).toBe(
+			false
+		);
+		// Too narrow for both on one line: the ticker alone.
+		expect(visibleLines({ ...AAPL_LABELS, width: 60, height: 26 })).toEqual(['ticker']);
+	});
+
+	it('never puts a change beside the ticker without the status cue it needs', () => {
+		const delayedShortTile = {
+			...AAPL_LABELS,
+			width: 110,
+			height: 26,
+			hasStatusCue: true,
+			statusBadgeLength: 11
+		};
+		const fit = fitTileLabels(delayedShortTile);
+		expect(fit.showChange).toBe(true);
+		expect(fit.showStatusCue).toBe(true);
+	});
+
 	it('keeps a small tile to ticker and change rather than add 10 px lines', () => {
 		expect(visibleLines({ ...AAPL_LABELS, width: 96, height: 58 })).toEqual(['ticker', 'change']);
 	});
