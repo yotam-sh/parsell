@@ -1,6 +1,6 @@
 # 0010. Visual quality through the cook loop
 
-- Status: Accepted (amended 2026-12-04)
+- Status: Accepted (amended 2026-12-05)
 - Date: 2026-12-03
 - Deciders: owner, lead, frontend engineer
 
@@ -22,20 +22,20 @@ adapting to a product UI.
 ## Decision
 
 - **References**: the frontend engineer collects candidate screenshots (heatmap products and
-  modern finance and data interfaces); the **owner picks 3 to 8**. The aim is the *same
-  quality in our own style*, not a copy of any one reference.
+  modern finance and data interfaces); the **owner picks 3 to 8**. The aim is the _same
+  quality in our own style_, not a copy of any one reference.
 - **References are never published.** They are third-party images and live in `cook/`,
   which is gitignored.
 - **Rubric**, cook's dimensions mapped to a UI:
 
-  | cook dimension | Parsell meaning |
-  |---|---|
-  | Composition | Layout, spacing, hierarchy, how the treemap fills the viewport |
-  | Light | Depth, elevation, contrast between chrome and content |
-  | Color | Palette, gain/loss scale, neutral tones; never washed out, never garish |
-  | Materials | Typography, component styling, borders, radii |
-  | Detail density | Information density; label legibility on small tiles |
-  | Motion | Interaction feedback, layout transitions, price-change animation |
+  | cook dimension | Parsell meaning                                                         |
+  | -------------- | ----------------------------------------------------------------------- |
+  | Composition    | Layout, spacing, hierarchy, how the treemap fills the viewport          |
+  | Light          | Depth, elevation, contrast between chrome and content                   |
+  | Color          | Palette, gain/loss scale, neutral tones; never washed out, never garish |
+  | Materials      | Typography, component styling, borders, radii                           |
+  | Detail density | Information density; label legibility on small tiles                    |
+  | Motion         | Interaction feedback, layout transitions, price-change animation        |
 
 - **Bar**: critics rate the references themselves on a 10-point scale (typically about 8.5);
   Parsell must reach **at least 9/10 on every dimension**, by critic median. The owner's own
@@ -87,3 +87,34 @@ from 5 to 8 (round 1) to 7 to 8 (round 5) against a bar of 9; the bar was not re
 the pass. UI colors now live as tokens in `frontend/src/app.css`, and a unit test reads that
 file and checks every text token for 4.5:1 on every surface, so the tokens cannot drift below
 the contrast floor. Details and numbers: [frontend/README.md](../../frontend/README.md).
+
+## Amendment (2026-12-05): visual pass 2 (milestone M4)
+
+The owner asked for a second pass after seeing pass 1's stills. The process stands; this pass
+changed these parts of the direction (lead's focus list, decided by the frontend engineer):
+
+- **Surfaces form one hierarchy:** the page darkest, the board card lifted off it (lighter, a lit
+  top edge, an outline and a soft shadow), the board tray recessed into the card, tiles raised on
+  the tray (top highlight, tight drop shadow, darkening-only shading), popovers above all on the
+  lightest surface. Values are tokens in `frontend/src/app.css`, covered by the contrast test.
+- **The sample-data notice is an amber pill in the app bar** rather than a full-width strip above
+  it: in view on every screen without costing a row (the full sentence on wide screens, "Sample
+  data, not real prices." on phones).
+- **Phones get compact chrome:** the brand mark and "Add" in the app bar, session chips with
+  short market names on one line ("US", "Tel Aviv"), the stock count in the card's toolbar, the
+  routine "saved in this browser" note hidden (warnings stay). The board starts at about a fifth
+  of a 390 by 844 screen and fills the rest of it.
+- **The details card sits beside its tile**, never over it when any side has room, level with
+  the pointer (or the tile's top when reached by keyboard), flipped near the viewport's edges.
+- **Re-layout motion is cheaper:** label sizes are whole pixels, and labels keep their fitted
+  size while tiles glide and refit once at the end, so the change's first frame does less work.
+
+How it was judged: the critics' prompt was made stricter ("be strict, do not reward effort",
+and full-size stills for small text), which lowered every score by about a point. A control run
+of pass 1's final stills under the same prompt keeps the comparison honest: control 199.5 (sum
+of 30 medians), pass 2's best round 201.75, its last 200. Medians stay between 6 and 7.5 against
+a bar of 9; the phone shot's detail (5) is lowest, because tiles about 44 px wide cannot hold a
+signed change at a legible size. Color rose about a point on most shots; light and the dimmed
+after-hours color stay at about 6. Numbers and the measured budgets are in
+[frontend/README.md](../../frontend/README.md); the base-share sizing change is a proposed
+amendment to [ADR 0008](0008-treemap-sizing-and-color.md), pending the owner.

@@ -74,7 +74,7 @@ the stock back.
 	/** Whether any quote received came from the fixture provider (sample data). */
 	let hasReceivedSampleQuotes = $state(false);
 	/**
-	 * The sample-data banner fails closed: a failed health check never hides it while the
+	 * The sample-data notice fails closed: a failed health check never hides it while the
 	 * quotes themselves say they are samples.
 	 */
 	const showsSampleData = $derived(dataMode === 'fixtures' || hasReceivedSampleQuotes);
