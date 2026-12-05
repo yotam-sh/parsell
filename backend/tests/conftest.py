@@ -22,8 +22,10 @@ def open_client() -> Iterator[TestClientFactory]:
     def open_started_client(
         scenario: FixtureScenario = FixtureScenario.US_REGULAR,
         tick_interval_seconds: float = 0,
+        markets_without_prices: frozenset[str] = frozenset(),
     ) -> TestClient:
-        client = TestClient(create_app(make_test_settings(scenario, tick_interval_seconds)))
+        settings = make_test_settings(scenario, tick_interval_seconds, markets_without_prices)
+        client = TestClient(create_app(settings))
         client.__enter__()  # runs startup, including the gateway's background work
         opened_clients.append(client)
         return client

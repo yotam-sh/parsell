@@ -31,6 +31,7 @@ from parsell.market_data.fixtures.scenarios import (
     FixtureScenario,
     instant_of_scenario,
 )
+from parsell.market_data.gateway import QuoteLookup
 from parsell.market_data.instruments import (
     InstrumentId,
     InstrumentMatch,
@@ -184,6 +185,7 @@ class FixtureMarketDataGateway:
         scenario: FixtureScenario,
         tick_interval_seconds: float,
         random_seed: int,
+        markets_without_prices: Collection[str] = frozenset(),
     ) -> None:
         """Prepare quotes for ``scenario``.
 
@@ -192,6 +194,9 @@ class FixtureMarketDataGateway:
             tick_interval_seconds: Seconds between simulated price moves; 0 freezes prices,
                 which keeps screenshots and tests deterministic.
             random_seed: Seed for simulated price moves, so runs are repeatable.
+            markets_without_prices: MICs whose instruments stay known (search, profiles)
+                but get no quote, previewing a market without a price source (Tel Aviv in
+                live mode until a compliant source exists, ADR 0012).
         """
         self._scenario_instant = instant_of_scenario(scenario)
         self._session_calendar = load_session_calendar()
@@ -202,6 +207,8 @@ class FixtureMarketDataGateway:
         self._scenario_price_age_by_id: dict[InstrumentId, timedelta] = {}
         self._latest_quotes_by_id: dict[InstrumentId, Quote] = {}
         for instrument_id, instrument in self._instruments_by_id.items():
+            if instrument.profile.market_identifier_code in markets_without_prices:
+                continue  # known but unpriced: no quote, so it never ticks either
             initial_quote, scenario_price_age = self._build_initial_quote(instrument)
             self._latest_quotes_by_id[instrument_id] = initial_quote.model_copy(
                 update={"priced_at": reference_time - scenario_price_age}
@@ -251,26 +258,32 @@ class FixtureMarketDataGateway:
             if instrument_id in self._instruments_by_id
         ]
 
-    async def fetch_latest_quotes(self, instrument_ids: Sequence[InstrumentId]) -> list[Quote]:
-        latest_quotes = [
-            self._latest_quotes_by_id[instrument_id]
-            for instrument_id in _unique_in_order(instrument_ids)
-            if instrument_id in self._latest_quotes_by_id
-        ]
-        if self._tick_interval_seconds == 0:
-            # Frozen prices (screenshots) must keep their age; otherwise every tile would
-            # turn stale as the process ages (staleness rule, market-sessions.md).
-            reference_time = datetime.now(UTC)
-            latest_quotes = [
-                quote.model_copy(
-                    update={
-                        "priced_at": reference_time
-                        - self._scenario_price_age_by_id[quote.instrument_id]
-                    }
-                )
-                for quote in latest_quotes
-            ]
-        return latest_quotes
+    async def fetch_latest_quotes(self, instrument_ids: Sequence[InstrumentId]) -> QuoteLookup:
+        reference_time = datetime.now(UTC)
+        latest_quotes: list[Quote] = []
+        unpriced_instrument_ids: list[InstrumentId] = []
+        unknown_instrument_ids: list[InstrumentId] = []
+        for instrument_id in _unique_in_order(instrument_ids):
+            latest_quote = self._latest_quotes_by_id.get(instrument_id)
+            if latest_quote is not None:
+                latest_quotes.append(self._restamped_if_frozen(latest_quote, reference_time))
+            elif instrument_id in self._instruments_by_id:
+                unpriced_instrument_ids.append(instrument_id)
+            else:
+                unknown_instrument_ids.append(instrument_id)
+        return QuoteLookup(
+            quotes=tuple(latest_quotes),
+            unpriced_instrument_ids=tuple(unpriced_instrument_ids),
+            unknown_instrument_ids=tuple(unknown_instrument_ids),
+        )
+
+    def _restamped_if_frozen(self, quote: Quote, reference_time: datetime) -> Quote:
+        if self._tick_interval_seconds > 0:
+            return quote
+        # Frozen prices (screenshots) must keep their age; otherwise every tile would turn
+        # stale as the process ages (staleness rule, market-sessions.md).
+        scenario_price_age = self._scenario_price_age_by_id[quote.instrument_id]
+        return quote.model_copy(update={"priced_at": reference_time - scenario_price_age})
 
     def open_subscription(self) -> FixtureQuoteSubscription:
         subscription = FixtureQuoteSubscription(on_close=self._subscriptions.discard)

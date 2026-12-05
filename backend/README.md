@@ -69,7 +69,21 @@ PARSELL_DATA_MODE=fixtures PARSELL_FIXTURE_SCENARIO=us_post_market \
 ```
 
 Scenarios: `israel_morning`, `us_pre_market`, `us_regular`, `us_post_market`, `weekend`
-(what each one means: [contract](../docs/api/contract.md#fixture-mode)).
+(what each one means: [contract](../docs/api/contract.md#fixture-mode)). The three
+extended-hours scenarios show some US stocks with no trade since the close beside ones that
+traded.
+
+Preview a market without a price source, as live mode will show Tel Aviv until a compliant
+source exists ([ADR 0012](../docs/decisions/0012-free-tier-source-matrix.md)): its
+instruments stay searchable but the live snapshot lists them as unpriced.
+
+```sh
+PARSELL_DATA_MODE=fixtures PARSELL_FIXTURE_MARKETS_WITHOUT_PRICES=XTAE \
+  uv run uvicorn parsell.app:create_app --factory
+```
+
+The value is a comma-separated list of MICs (default empty); an unknown MIC stops the app at
+startup.
 
 ## Check
 

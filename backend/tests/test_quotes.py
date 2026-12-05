@@ -134,9 +134,9 @@ def test_frozen_prices_stay_freshly_priced() -> None:
     gateway = FixtureMarketDataGateway(
         scenario=FixtureScenario.US_REGULAR, tick_interval_seconds=0, random_seed=7
     )
-    [first_read] = asyncio.run(gateway.fetch_latest_quotes(["XNAS:AAPL"]))
+    [first_read] = asyncio.run(gateway.fetch_latest_quotes(["XNAS:AAPL"])).quotes
     time.sleep(0.02)
-    [second_read] = asyncio.run(gateway.fetch_latest_quotes(["XNAS:AAPL"]))
+    [second_read] = asyncio.run(gateway.fetch_latest_quotes(["XNAS:AAPL"])).quotes
     assert second_read.priced_at > first_read.priced_at
     assert second_read.last_price == first_read.last_price
 
@@ -171,7 +171,7 @@ def test_regular_session_ticks_move_the_day_change(
     scenario: FixtureScenario, instrument_id: str
 ) -> None:
     gateway = FixtureMarketDataGateway(scenario=scenario, tick_interval_seconds=0, random_seed=7)
-    [initial] = asyncio.run(gateway.fetch_latest_quotes([instrument_id]))
+    [initial] = asyncio.run(gateway.fetch_latest_quotes([instrument_id])).quotes
     [moved] = _tick_until_every_instrument_traded(gateway, [instrument_id]).values()
     assert moved.session is TradingSession.REGULAR
     assert moved.change_window is ChangeWindow.REGULAR_SESSION
@@ -186,7 +186,7 @@ def test_regular_session_ticks_move_the_day_change(
 )
 def test_extended_hours_ticks_keep_the_close_as_baseline(scenario: FixtureScenario) -> None:
     gateway = FixtureMarketDataGateway(scenario=scenario, tick_interval_seconds=0, random_seed=7)
-    [initial] = asyncio.run(gateway.fetch_latest_quotes(["XNAS:NVDA"]))
+    [initial] = asyncio.run(gateway.fetch_latest_quotes(["XNAS:NVDA"])).quotes
     [moved] = _tick_until_every_instrument_traded(gateway, ["XNAS:NVDA"]).values()
     assert moved.change_window is ChangeWindow.SINCE_REGULAR_CLOSE
     assert moved.session is initial.session

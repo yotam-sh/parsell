@@ -23,7 +23,7 @@ visible "sample data" notice**.
 | `GET /api/health` | `HealthStatus` | `status`, `version`, `data_mode` |
 | `GET /api/instruments/search?query=&limit=` | `InstrumentMatch[]` | Ticker or name, across exchanges; exact ticker first, then ticker prefix, then name. `query` 1 to 50 characters, `limit` 1 to 25 (default 10). |
 | `GET /api/instruments/profiles?ids=&ids=` | `InstrumentProfile[]` | Repeat `ids` per instrument: at least 1, at most 200. Request order kept, duplicates collapsed, **unknown identifiers left out** (not an error). |
-| `GET /api/quotes?ids=&ids=` | `Quote[]` | Same rules as profiles. A one-off snapshot; pages use the WebSocket for live prices. |
+| `GET /api/quotes?ids=&ids=` | `Quote[]` | Same limits as profiles; request order kept, duplicates collapsed. **Instruments without a price right now and unknown identifiers are both left out**; only the live `snapshot` tells them apart. A one-off snapshot; pages use the WebSocket for live prices. |
 | `GET /api/boards/example` | `Board` | The guests' example board ([ADR 0007](../decisions/0007-routes-guest-board-and-visibility.md)). |
 
 Malformed parameters (for example `TEVA.TA` instead of `XTAE:TEVA`) return `422`.
@@ -62,9 +62,20 @@ client never tracks additions and removals. Send `[]` to watch nothing.
 
 | `type` | When | Body |
 |---|---|---|
-| `snapshot` | Once per `watch` | `quotes` for known instruments, `unknown_instrument_ids` for the rest |
+| `snapshot` | Once per `watch` | `quotes` for instruments with a price, `unpriced_instrument_ids` for known instruments without one, `unknown_instrument_ids` for the rest. Every watched identifier is in exactly one of the three, each in request order with duplicates collapsed; both lists are always present, possibly empty |
 | `updates` | Whenever prices change | `quotes` that changed since the previous message, latest per instrument |
 | `error` | After an unusable client message (malformed JSON, wrong shape, over the limit, a binary frame) | `message`; the connection stays open |
+
+**What to do with each list in a snapshot:**
+
+- `quotes`: show the tiles as usual.
+- `unpriced_instrument_ids`: the instrument exists (search and profiles find it), but no price
+  is available right now, for example because its market has no price source yet (Tel Aviv
+  in live mode until a compliant source exists, [ADR 0012](../decisions/0012-free-tier-source-matrix.md)).
+  **Keep the tile** and show that there is no price; never treat it as unknown. A later
+  `updates` message may bring a quote for it, applied like any other.
+- `unknown_instrument_ids`: the data source does not know the identifier (delisted or
+  mistyped). The page may remove it from its board.
 
 **Ordering guarantees**, independent of how long the data source takes to answer:
 
@@ -119,6 +130,12 @@ the same baseline rule live mode will use. `0` freezes prices for repeatable scr
 frozen quotes are re-stamped on every read and keep their age (just now for a trading
 instrument, the close's age for the others), so tiles never age into looking stale.
 
+`PARSELL_FIXTURE_MARKETS_WITHOUT_PRICES` lists MICs, comma-separated (default empty), whose
+instruments stay known but get **no price**: search and profiles find them, the live
+`snapshot` lists them under `unpriced_instrument_ids`, `GET /api/quotes` leaves them out, and
+they never tick. `XTAE` previews live mode's Tel Aviv state. A MIC the session calendar does
+not know stops the app at startup.
+
 ## Open questions for M2
 
 Known gaps in this contract that live data will meet; each needs a decision before live mode
@@ -133,3 +150,7 @@ ships.
   order updates by a server sequence instead of `priced_at`, or keep the after-hours price
   while closed. Relatedly, the next extended session (Sunday 20:00) should show Friday's
   after-hours trade again, which the quote service must remember outside the `Quote`.
+- **A priced instrument losing its price source mid-stream.** `unpriced_instrument_ids` exists
+  only in a `snapshot`; `updates` cannot yet say that an instrument a page already shows
+  priced has lost its source (a provider outage, a revoked key). Until that is decided, its
+  tile keeps the last quote and ages into stale, which at least is honest.

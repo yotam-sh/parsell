@@ -5,7 +5,8 @@ Protocol (full description in docs/api/contract.md):
 - The client sends ``watch`` messages listing **every** instrument the page currently shows.
   Each message replaces the previous list, so the client never tracks additions and removals.
 - The server answers each ``watch`` with a ``snapshot`` of the latest quotes (and the
-  identifiers it does not know), then streams ``updates`` batches as prices change.
+  identifiers it knows but cannot price, and those it does not know), then streams
+  ``updates`` batches as prices change.
 - An unusable message (malformed JSON, wrong shape, a binary frame) gets an ``error`` reply;
   the connection stays open.
 
@@ -49,12 +50,25 @@ class WatchInstrumentsMessage(ParsellModel):
 
 
 class QuoteSnapshotMessage(ParsellModel):
-    """Server to client: latest quotes for a newly watched set, sent once per ``watch``."""
+    """Server to client: the state of a newly watched set, sent once per ``watch``.
+
+    Every watched identifier appears in exactly one of ``quotes``,
+    ``unpriced_instrument_ids`` and ``unknown_instrument_ids``, each in request order with
+    duplicates collapsed.
+    """
 
     type: Literal["snapshot"] = "snapshot"
     quotes: list[Quote]
+    """Latest quotes of the watched instruments that have a price."""
+
+    unpriced_instrument_ids: list[str]
+    """Known instruments with no price right now, for example a market without a price
+    source yet. Keep their tiles and show that no price is available; never treat them as
+    unknown. A later ``updates`` message may bring a quote for one, applied as usual."""
+
     unknown_instrument_ids: list[str]
-    """Requested identifiers the data source does not know (for example, delisted)."""
+    """Requested identifiers the data source does not know (for example, delisted or
+    mistyped). The page may remove them from its board."""
 
 
 class QuoteUpdatesMessage(ParsellModel):
@@ -213,15 +227,11 @@ async def _watch_and_build_snapshot(
     sees an update overtaken by an older snapshot.
     """
     subscription.replace_instruments(requested_instrument_ids)
-    latest_quotes = await market_data_gateway.fetch_latest_quotes(requested_instrument_ids)
-    known_instrument_ids = {quote.instrument_id for quote in latest_quotes}
+    quote_lookup = await market_data_gateway.fetch_latest_quotes(requested_instrument_ids)
     return QuoteSnapshotMessage(
-        quotes=latest_quotes,
-        unknown_instrument_ids=[
-            instrument_id
-            for instrument_id in requested_instrument_ids
-            if instrument_id not in known_instrument_ids
-        ],
+        quotes=list(quote_lookup.quotes),
+        unpriced_instrument_ids=list(quote_lookup.unpriced_instrument_ids),
+        unknown_instrument_ids=list(quote_lookup.unknown_instrument_ids),
     )
 
 

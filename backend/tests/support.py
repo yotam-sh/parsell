@@ -9,7 +9,8 @@ from parsell.config import DataMode, Settings
 from parsell.market_data.fixtures.scenarios import FixtureScenario
 
 TestClientFactory = Callable[..., TestClient]
-"""Opens a started test client: ``open_client(scenario=..., tick_interval_seconds=...)``."""
+"""Opens a started test client:
+``open_client(scenario=..., tick_interval_seconds=..., markets_without_prices=...)``."""
 
 SMALL_CALENDAR_TOML = """
 schema_version = 1
@@ -63,12 +64,15 @@ Tests of the data checks break it one edit at a time."""
 def make_test_settings(
     scenario: FixtureScenario = FixtureScenario.US_REGULAR,
     tick_interval_seconds: float = 0,
+    markets_without_prices: frozenset[str] = frozenset(),
 ) -> Settings:
-    """Settings for tests: fixtures, frozen prices unless asked otherwise, no .env file."""
+    """Settings for tests: fixtures, frozen prices unless asked otherwise, every market
+    priced unless asked otherwise, no .env file."""
     return Settings(
         _env_file=None,  # pyright: ignore[reportCallIssue]  # pydantic-settings init option
         data_mode=DataMode.FIXTURES,
         fixture_scenario=scenario,
         fixture_tick_interval_seconds=tick_interval_seconds,
         fixture_random_seed=7,
+        fixture_markets_without_prices=markets_without_prices,
     )

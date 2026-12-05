@@ -6,11 +6,13 @@ Every setting is documented in ``.env.example`` at the repository root; keep the
 
 from enum import StrEnum
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import Field, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from parsell.market_data.fixtures.scenarios import FixtureScenario
+from parsell.market_data.session_calendar import load_session_calendar
 
 REPOSITORY_ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 """``<repo>/.env`` when running from a checkout (src/parsell/config.py is three levels below
@@ -49,11 +51,37 @@ class Settings(BaseSettings):
     fixture_tick_interval_seconds: float = Field(default=1.5, ge=0)
     fixture_random_seed: int = 7
 
+    # MICs whose fixture instruments are known (search, profiles) but have no price, as a
+    # market without a price source will in live mode (Tel Aviv, ADR 0012). Comma-separated
+    # in the environment, for example "XTAE". NoDecode keeps pydantic-settings from reading
+    # the value as JSON, so the validator below can split it.
+    fixture_markets_without_prices: Annotated[frozenset[str], NoDecode] = frozenset()
+
     # Free-tier provider keys, evaluated in milestone M1. SecretStr keeps them out of
     # logs and reprs; read them with .get_secret_value() only at the point of use.
     finnhub_api_key: SecretStr | None = None
     twelve_data_api_key: SecretStr | None = None
     tiingo_api_key: SecretStr | None = None
+
+    @field_validator("fixture_markets_without_prices", mode="before")
+    @classmethod
+    def _split_comma_separated_markets(cls, configured: object) -> object:
+        if isinstance(configured, str):
+            return frozenset(code.strip().upper() for code in configured.split(",") if code.strip())
+        return configured
+
+    @field_validator("fixture_markets_without_prices")
+    @classmethod
+    def _markets_must_be_in_the_session_calendar(cls, markets: frozenset[str]) -> frozenset[str]:
+        """Refuse a typo at startup instead of silently pricing every market."""
+        known_markets = load_session_calendar().market_identifier_codes
+        unknown_markets = sorted(markets - known_markets)
+        if unknown_markets:
+            raise ValueError(
+                f"Unknown market identifier codes {', '.join(unknown_markets)}. Known: "
+                f"{', '.join(sorted(known_markets))}."
+            )
+        return markets
 
     def required_data_mode(self) -> DataMode:
         """The configured data mode.

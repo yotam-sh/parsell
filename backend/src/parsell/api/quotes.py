@@ -24,5 +24,10 @@ async def read_latest_quotes(
         ),
     ],
 ) -> list[Quote]:
-    """Latest quote per requested instrument, in request order; unknown ones are left out."""
-    return await market_data_gateway.fetch_latest_quotes(ids)
+    """Latest quote per requested instrument, in request order, duplicates collapsed.
+
+    Instruments without a price right now and unknown identifiers are both left out; the
+    live WebSocket's snapshot tells the two apart.
+    """
+    quote_lookup = await market_data_gateway.fetch_latest_quotes(ids)
+    return list(quote_lookup.quotes)

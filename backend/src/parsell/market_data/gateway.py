@@ -7,10 +7,32 @@ nor the frontend changes when that happens.
 """
 
 from collections.abc import Collection, Sequence
+from dataclasses import dataclass
 from typing import Protocol
 
 from parsell.market_data.instruments import InstrumentId, InstrumentMatch, InstrumentProfile
 from parsell.market_data.quotes import Quote
+
+
+@dataclass(frozen=True)
+class QuoteLookup:
+    """The answer to a request for latest quotes.
+
+    Every requested identifier lands in exactly one group, each group in request order with
+    duplicates collapsed. Callers never infer "unknown" from a missing quote: a known
+    instrument can lack a price (its market has no price source yet, as Tel Aviv will in
+    live mode until a compliant source exists, ADR 0012), and a provider gap must never look
+    like an instrument that does not exist.
+    """
+
+    quotes: tuple[Quote, ...]
+    """Latest quotes of the instruments that have a price."""
+
+    unpriced_instrument_ids: tuple[InstrumentId, ...]
+    """Known instruments with no price right now (search and profiles still find them)."""
+
+    unknown_instrument_ids: tuple[InstrumentId, ...]
+    """Identifiers the data source does not know (for example, delisted or mistyped)."""
 
 
 class QuoteSubscription(Protocol):
@@ -59,9 +81,9 @@ class MarketDataGateway(Protocol):
         order. Unknown identifiers are left out rather than raising."""
         ...
 
-    async def fetch_latest_quotes(self, instrument_ids: Sequence[InstrumentId]) -> list[Quote]:
-        """Return the latest quote for the known instruments among ``instrument_ids``, in
-        request order. Unknown identifiers are left out rather than raising."""
+    async def fetch_latest_quotes(self, instrument_ids: Sequence[InstrumentId]) -> QuoteLookup:
+        """Return the latest quote of each priced instrument among ``instrument_ids``, and
+        name the known-but-unpriced and the unknown ones, rather than raising."""
         ...
 
     def open_subscription(self) -> QuoteSubscription:

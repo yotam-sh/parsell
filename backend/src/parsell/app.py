@@ -47,6 +47,7 @@ def build_market_data_gateway(settings: Settings) -> MarketDataGateway:
             scenario=settings.fixture_scenario,
             tick_interval_seconds=settings.fixture_tick_interval_seconds,
             random_seed=settings.fixture_random_seed,
+            markets_without_prices=settings.fixture_markets_without_prices,
         )
     raise NotImplementedError(
         "Live market data arrives with milestone M2. Set PARSELL_DATA_MODE=fixtures for now."

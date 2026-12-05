@@ -41,3 +41,15 @@ def test_field_docstrings_become_schema_descriptions(client: TestClient) -> None
         "properties"
     ]
     assert "major currency units" in quote_properties["last_price"]["description"]
+
+
+def test_change_window_and_unpriced_instruments_are_required(client: TestClient) -> None:
+    """The frontend words every change from ``change_window`` and keeps unpriced tiles, so
+    neither may be optional in its generated types."""
+    schemas = client.get("/api/openapi.json").json()["components"]["schemas"]
+    assert "change_window" in schemas["Quote"]["required"]
+    assert set(schemas["ChangeWindow"]["enum"]) == {"regular_session", "since_regular_close"}
+    snapshot_schema = schemas["QuoteSnapshotMessage"]
+    assert {"quotes", "unpriced_instrument_ids", "unknown_instrument_ids"} <= set(
+        snapshot_schema["required"]
+    )
