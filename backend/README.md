@@ -79,7 +79,20 @@ uv run pyright               # types (strict for src/)
 uv run pytest                # tests
 ```
 
-CI runs the same four commands on every pull request that touches `backend/`.
+CI runs the same four commands on every pull request and every push to `main`
+(`.github/workflows/backend.yml`).
+
+## Check the session calendar's coverage
+
+```sh
+uv run parsell check-calendar-coverage
+```
+
+Exits with 1 once the holiday data in `src/parsell/market_data/session_calendar.toml` runs out
+within 60 days for any market. The `Calendar coverage` workflow
+(`.github/workflows/calendar-coverage.yml`) runs it every Monday; when it fails, follow the
+yearly update procedure in [ADR 0013](../docs/decisions/0013-session-calendar-data.md). It is
+kept out of `pytest` on purpose, so the test suite gives the same answer on any date.
 
 ## Export the API schema
 

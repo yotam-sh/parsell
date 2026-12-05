@@ -33,8 +33,9 @@ from parsell.market_data.session_calendar_data import (
 )
 
 CALENDAR_UPDATE_LEAD_TIME = timedelta(days=60)
-"""How long before a market's data runs out the yearly update is due. A test fails once less
-than this remains, so CI forces the update well before the calendar starts refusing."""
+"""How long before a market's data runs out the yearly update is due. A weekly scheduled CI
+run of ``parsell check-calendar-coverage`` fails once less than this remains, well before the
+calendar starts refusing (ADR 0013)."""
 
 
 class SessionCalendarError(Exception):
@@ -267,8 +268,9 @@ class SessionCalendar:
         """Return the markets whose data ends less than ``CALENDAR_UPDATE_LEAD_TIME`` after
         ``today``, by name, with the last day each one covers.
 
-        Used by the CI test that forces the yearly update, and meant for a startup check in
-        live mode (ADR 0013). Empty when every market is covered long enough.
+        Used by ``parsell check-calendar-coverage`` (run weekly by CI), and meant for live
+        mode's startup and daily checks (ADR 0013). Empty when every market is covered long
+        enough.
         """
         return {
             market.name: market.covered_through
