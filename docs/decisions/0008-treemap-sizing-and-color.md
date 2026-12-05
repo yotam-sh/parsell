@@ -1,6 +1,6 @@
 # 0008. Treemap views, sizing and color
 
-- Status: Accepted (amended 2026-12-04)
+- Status: Accepted (amended 2026-12-05; the base-share amendment is proposed)
 - Date: 2026-12-03
 - Deciders: owner, lead, frontend engineer
 
@@ -28,10 +28,10 @@ combinations, without asking users to understand two controls.
 
 ### Two views, one switch
 
-| View | Grouping | Tile area | Layout |
-|---|---|---|---|
-| **By sector** (default) | By sector | Market cap | Squarified treemap |
-| **Equal** | None | Equal | Grid of equal tiles |
+| View                    | Grouping  | Tile area  | Layout              |
+| ----------------------- | --------- | ---------- | ------------------- |
+| **By sector** (default) | By sector | Market cap | Squarified treemap  |
+| **Equal**               | None      | Equal      | Grid of equal tiles |
 
 - In **By sector**, ETFs and funds form their own group; stocks without a known sector go to
   "Other". Sector headers show the group's combined change, weighted by market cap.
@@ -41,6 +41,7 @@ combinations, without asking users to understand two controls.
 - The chosen view is saved per map (guests: in the browser).
 
 ### Area in By sector view
+
 - Market caps are normalized to **USD** with daily exchange rates before layout, so sizes are
   comparable across exchanges.
 - When a market cap is unknown (ETFs without assets-under-management data, data gaps), the
@@ -51,13 +52,13 @@ combinations, without asking users to understand two controls.
 
 The baseline for change % is defined in [market sessions](../domain/market-sessions.md).
 
-| Instrument's session | Color shows | Treatment |
-|---|---|---|
-| Regular | The day's move since the previous close | Full strength |
-| Pre-market | Move since the most recent regular close | **Dimmed** fill, sunrise icon |
-| Post-market | Move since today's regular close | **Dimmed** fill, sunset icon |
-| Overnight (BOATS) | Move since the most recent regular close | **Dimmed** fill, moon icon |
-| Closed (weekend, holiday, TASE evenings) | The last regular session's move | **Dimmed** fill, no icon |
+| Instrument's session                     | Color shows                              | Treatment                     |
+| ---------------------------------------- | ---------------------------------------- | ----------------------------- |
+| Regular                                  | The day's move since the previous close  | Full strength                 |
+| Pre-market                               | Move since the most recent regular close | **Dimmed** fill, sunrise icon |
+| Post-market                              | Move since today's regular close         | **Dimmed** fill, sunset icon  |
+| Overnight (BOATS)                        | Move since the most recent regular close | **Dimmed** fill, moon icon    |
+| Closed (weekend, holiday, TASE evenings) | The last regular session's move          | **Dimmed** fill, no icon      |
 
 - Dimming makes it obvious at a glance that main hours are off, without hiding the move.
   Only the **fill** is dimmed; text keeps full contrast.
@@ -74,6 +75,7 @@ The baseline for change % is defined in [market sessions](../domain/market-sessi
 - Exact color values and icon designs are set during the visual pass ([ADR 0010](0010-visual-quality-process.md)).
 
 ### Labels
+
 - Ticker, then change %, on every tile big enough to hold them; name and price added as space
   allows. Font size scales with tile size between a minimum and maximum. Text is never rotated.
 - Tiles too small for text show nothing until hovered or focused; the tooltip shows full detail
@@ -184,3 +186,47 @@ values the M3 amendment left open, and changed how some of them are shown:
 - **The market-session line moved** from the footer to the board's heading, as one chip per
   session (open green, extended hours amber with the session icon, closed neutral). The
   palette select became a "Color-blind safe" switch in the board card's header.
+
+## Amendment (2026-12-05, proposed, awaiting the owner): a base share of area for every tile
+
+Status of this amendment: **proposed**. It changes the owner's square-root sizing rule above, so
+it takes effect only when the owner confirms it; until then it ships on the unpushed visual-pass
+branch for review with the stills.
+
+Visual pass 2 found that square-root sizing still made slivers on real screens: on a phone, a
+USD 9 billion Tel Aviv company next to USD 4 trillion companies became a tile 7 px wide (14 px on
+a desktop), too thin for any label and for a finger (WCAG 2.2 asks for 24 by 24 px targets).
+Raising slivers by geometry alone (a minimum pixel area) does not help, because squarified rows
+make slivers out of tiles with enough area.
+
+Proposal: every tile's area weight is the square root of its market cap **plus 1/8 of the
+board's largest weight**. Order is kept (a bigger company always gets a bigger tile), the range
+is compressed further (on the example board the largest tile is about 6.6 times the smallest
+instead of 22 times), and the thinnest tile on the example board is 24 px on a 390 px phone and
+43 px on a desktop. Tooltips still show the real market cap; sector averages use the same
+weights as the tiles. Alternatives considered: a hard floor at a fraction of the largest weight
+(rejected: every small company would get the same size, losing their order); dropping tiny
+tiles into an "Other" tile (rejected: hides the user's own choices).
+
+## Amendment (2026-12-05): tile visuals from visual pass 2 (milestone M4)
+
+The decision stands; the second visual pass ([ADR 0010](0010-visual-quality-process.md)) tuned
+these values. Unit tests still sweep every fill for 4.5:1.
+
+- **Neutral and hue path:** the neutral is a charcoal with the UI's faint cool tint (OKLCH 0.31,
+  0.007, 260), because an achromatic gray beside the cool surfaces read as brownish. Colors blend
+  from it in OKLab, so losses pass through cool rose and gains through teal; a test checks that
+  no move from -6% to +6% has a hue in the brown (30 to 80 degrees) or olive (90 to 135 degrees)
+  bands.
+- **Scale values:** loss (0.535, 0.155, 20), a calmer crimson than pass 1's rose; gain
+  (0.53, 0.15, 150). Strength is eased separately for lightness ((|change| / 3%) ^ 0.5) and
+  chroma (^ 0.38, faster), and faded in by a smoothstep between 0.05% and 0.25%: a few
+  hundredths of a percent is the plain neutral, a quarter percent already reads as muted wine
+  or green. Still monotonic in lightness and in distance from the neutral, and full at ±3%.
+- **Dimming** works through lightness only: an off-hours fill moves 28% of the way toward the
+  board's tray surface and keeps its chroma where the sRGB gamut allows, so an after-hours gain
+  still reads green and a loss red. The session icon and the heading's chips still say why.
+- **Labels:** font sizes are whole pixels (rounded down). A wide, short tile writes the change
+  beside its ticker when there is no room for a second line. Price and name are drawn a step
+  smaller than the change (never below 11 px). Sector headers are 14 px; a name with no short
+  form that does not fit is written at 12 px instead of being cut with an ellipsis.

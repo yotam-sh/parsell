@@ -91,11 +91,14 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
 ## How the screen stays honest
 
 - **Color** comes from the server's `change_percent`, never re-derived. Diverging scale centred
-  on 0 (an achromatic dark neutral), full strength at ±3%, interpolated in OKLCH with an eased
-  strength ((|change| / 3%) ^ 0.7, so moves within 1% are tinted, not gray), with a
-  color-blind-safe blue and orange palette behind the "Color-blind safe" switch in the board
-  card's header. Off-hours sessions dim the fill only; tiles under light text are shaded darker
-  toward the bottom, which can only raise their contrast.
+  on 0 (a charcoal with the UI's faint cool tint, so it reads neutral rather than brownish), full
+  strength at ±3%, blended in OKLab so losses pass through cool rose and gains through teal,
+  never brown or olive (tested). Strength is eased (chroma faster than lightness) and faded in
+  between 0.05% and 0.25%, so a flat tile is plainly neutral and a quarter-percent move already
+  reads as a color. A color-blind-safe blue and orange palette sits behind the "Color-blind
+  safe" switch in the board card's header. Off-hours sessions dim the fill through lightness
+  only, keeping its hue and chroma; tiles under light text are shaded darker toward the bottom,
+  which can only raise their contrast.
   Every text line uses the tile's text color at full opacity; the status badge has its own
   darker backing. Unit tests sweep every fill from -6% to +6%, both palettes, every session, for
   4.5:1 contrast of both.
@@ -115,11 +118,12 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
   the status out where they fit ("Delayed 15m", "End of day", a dashed "Stale"), a price is
   never shown without its badge, and every tile's accessible name states its status. The legend
   explains the cues, "End of day" and the sector "*".
-- **Sample data**: a persistent banner says "Sample data, not real prices." when `/api/health`
+- **Sample data**: a persistent amber notice in the app bar says "Sample data, not real prices."
+  (with a second sentence on wide screens) when `/api/health`
   reports `data_mode: "fixtures"` or any quote received has `source_provider: "fixtures"`, so
   a failed health check never hides it. A failed check is retried with backoff, and the health
   is checked again after every live reconnect (the server may have restarted in another mode).
-  Once shown, the banner stays until the page is reloaded, even if the server later switches
+  Once shown, the notice stays until the page is reloaded, even if the server later switches
   to live data: erring towards "sample" is the safe direction.
 - **Connection**: while the socket reconnects, a notice says live prices are paused.
 - **Unknown instruments**: a saved stock the server returns no profile for, or one the live
@@ -131,7 +135,9 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
 ## Keyboard and screen readers
 
 Every tile is a button named with its ticker, name, change and baseline, price, session and
-price status. Hover or focus shows the details tooltip (`aria-describedby`). Enter, Space or the
+price status. Hover or focus shows the details tooltip (`aria-describedby`) beside the tile, never
+over it when any side has room (`placeFloatingPanel.ts`): level with the pointer, or with the
+tile's top when the tile was reached by keyboard. Enter, Space or the
 context-menu key opens the tile menu (details and "Remove"); Escape closes it and returns focus.
 Delete or Backspace removes the focused tile; focus moves to the tile that took its place, a
 live region announces the removal, and Control+Z (Command+Z on a Mac) anywhere on the page
@@ -147,10 +153,18 @@ button), else to the button.
 
 ## Look and type
 
-The board is an app card (ADR 0010, visual pass 1): an app bar with the "Add a stock" button, a
-heading with the board's name, session chips and capacity, and the board in a raised card with
-its own header and the legend in its footer. Surfaces step up in lightness with elevation
-(page, card, raised panels); tokens live in `src/app.css`.
+The board is an app card (ADR 0010, visual passes 1 and 2): an app bar with the brand, the
+sample-data notice and the "Add a stock" button; a heading with the board's name and one chip per
+market session; and the board in a card with its own toolbar (stock count, color-blind switch,
+view switch) and the legend in its footer. Surfaces form one hierarchy: the page darkest, the
+card lifted off it, the board tray recessed into the card, the tiles raised on the tray, and
+popovers above everything; tokens live in `src/app.css`.
+
+On phones (640 px and narrower) the chrome is compact: the brand mark and "Add" (the button's
+name stays "Add a stock"), the first sentence of the sample-data notice, session chips with short
+market names ("US", "Tel Aviv"), the count as "20/25" (the full text for screen readers), and no
+routine "saved in this browser" note (a warning that the browser is not saving, and the reset
+button, still show). The board starts at about a fifth of the screen and fills the rest of it.
 
 Type is **Inter**, self-hosted from `@fontsource-variable/inter`: only the Latin subset of the
 variable woff2 (47 KB), `font-display: swap`, tabular figures for numbers. Its OFL 1.1 license
@@ -162,7 +176,8 @@ the system font rather than load the 85 KB extended subset.
 Quick and subtle: 120 to 240 ms with one ease-out curve (`--ease-out` in `src/app.css`).
 
 Tiles glide to new places after an add, a remove or an undo (CSS transitions on position and
-size, only for that change, never on resize or ticks). A new tile grows in after the others start
+size, only for that change, never on resize or ticks). While they glide, labels keep the size
+they were fitted to and refit once when the glide ends, so the change's first frame stays cheap. A new tile grows in after the others start
 moving; a removed one fades where it stood. A price move flashes the tile: a ring in a light step
 of the move's hue fades in 700 ms on the tile's edge (never over its text), and the change
 slides in from the direction of the move. Numbers are not tweened, because in-between values
@@ -190,7 +205,31 @@ or a browser driver. A normal build answers "not found" there and contains none 
 code: `__PARSELL_PERFORMANCE_HARNESS__` (set in `vite.config.ts`) is `false`, so the bundler
 drops it (`grep -r parsellPerformanceHarness build/` finds nothing).
 
-### Latest numbers (2026-12-04, M4 visual pass 1)
+### Latest numbers (2026-12-05, M4 visual pass 2)
+
+Same method and machine as below: headless Microsoft Edge 158, Playwright, harness build served by
+`vite preview` with the fixture backend; "4x CPU" is DevTools CPU throttling. All values measured.
+The harness now also returns each change's commit time and the deferred label refit ("settle").
+
+| Budget                                      | Target                    | Result (pass 1 in brackets)                                                                                                                                   |
+| ------------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| First-load JavaScript                       | under 100 KB gzip         | **64.7 KB** (63.6). Inter adds a 47 KB font file, not JavaScript                                                                                              |
+| Treemap visible, no throttling              | under 1 s                 | median **136 ms** (141), 5 cold loads                                                                                                                         |
+| Treemap visible, 20 Mbps / 40 ms            | under 1 s                 | median **392 ms** (395)                                                                                                                                       |
+| Treemap visible, 20 Mbps / 40 ms and 4x CPU | under 1 s                 | median **869 ms** (868)                                                                                                                                       |
+| One-quote tick, 200 tiles                   | under 4 ms                | median **1.6 ms**, p95 2.2 ms (1.7 and 2.6); 4x CPU median 6.5 ms (6.9)                                                                                       |
+| 60-quote tick, 200 tiles                    | (not a budget)            | median 11.8 ms (11.0)                                                                                                                                         |
+| Re-layout glide, 200 tiles                  | 60 fps, no dropped frames | steady 7 ms frames; commit median **10.3 ms**, max **17 ms** (14 and 48; M3 9.8 and 22), no long animation frame; labels refit after the glide: median 3.8 ms |
+
+The re-layout row uses the original harness run (5 removes and 5 adds after the tick
+measurements in the same page). A dedicated run of 3 fresh pages x 16 changes, By sector, 1x CPU,
+gives: before this pass median 10.8 ms, max 42.8 ms, longest animation frame 208 ms; after it
+median 8.5 ms, max 12.9 ms, no animation frame over 50 ms, and the deferred refit median 3.2 ms, max 5.8 ms. At 4x CPU the commit is still about 50 ms (dedicated run: median 62.6 -> 47.4 ms, max 263 -> 70.8 ms), so a
+slow laptop still drops a frame or two at the start of a change. Labels are whole pixels and keep
+their fitted size during the glide; width and height still glide (transform-only movement would
+mainly help the 4x CPU glide frames and is the next step if needed).
+
+### Numbers after visual pass 1 (2026-12-04)
 
 Same method and machine as M3 (below): headless Microsoft Edge 158, Playwright, production build
 served by `vite preview` with the fixture backend; "4x CPU" is DevTools CPU throttling. All
