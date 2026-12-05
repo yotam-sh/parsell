@@ -57,6 +57,23 @@ const STATUS_CASES: {
 		},
 		cue: null,
 		spokenStatus: /market closed, market closed, last close shown\.$/
+	},
+	{
+		status: 'traded after hours',
+		quote: {
+			session: 'post_market',
+			change_window: 'since_regular_close',
+			priced_at: minutesAgo(2)
+		},
+		cue: null,
+		spokenStatus: /since the last regular close, .*, after hours, live price\.$/
+	},
+	{
+		status: 'no trade since the close',
+		// Priced at the close an hour ago: neither stale nor live.
+		quote: { session: 'post_market', change_window: 'regular_session', priced_at: minutesAgo(60) },
+		cue: null,
+		spokenStatus: /in the last regular session, .*, after hours, no trade since the close\.$/
 	}
 ];
 

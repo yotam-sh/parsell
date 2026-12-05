@@ -1,9 +1,10 @@
 <!--
 @component
 Everything known about one tile's price (ADR 0008 tooltip), as a small card: ticker, name,
-exchange and sector; the price with currency and the change with its baseline; the
-regular-session move during extended hours; session, how current the price is, its age, its
-source, and whether the tile's size is estimated.
+exchange and sector; the price with currency and the change with what it measures (worded from
+the quote's `change_window`); the regular-session move beside an after-hours move; session, how
+current the price is (including "No trade since the close"), its age, its source, and whether
+the tile's size is estimated.
 -->
 <script lang="ts">
 	import type { InstrumentProfile } from '#lib/api/types.ts';
@@ -39,11 +40,6 @@ source, and whether the tile's size is estimated.
 	const priceStatus = $derived(
 		quote ? classifyPriceStatus(quote, clock.nowMilliseconds) : undefined
 	);
-	const isExtendedHours = $derived(
-		quote?.session === 'pre_market' ||
-			quote?.session === 'post_market' ||
-			quote?.session === 'overnight'
-	);
 	const pricedAtTime = $derived(
 		quote
 			? new Date(quote.priced_at).toLocaleTimeString('en-US', {
@@ -75,16 +71,18 @@ source, and whether the tile's size is estimated.
 			>
 				{formatChangePercent(quote.change_percent)}
 			</span>
-			<span class="details-baseline">{describeChangeBaseline(quote.session)}</span>
+			<span class="details-baseline">{describeChangeBaseline(quote)}</span>
 		</div>
 		<dl>
-			{#if isExtendedHours}
+			{#if quote.change_window === 'since_regular_close'}
+				<!-- Both moves (ADR 0008). Without a trade since the close they are the same move. -->
 				<dt>Regular session</dt>
 				<dd class="numeric">{formatChangePercent(quote.regular_session_change_percent)}</dd>
 			{/if}
 			<dt>Session</dt>
 			<dd class="with-icon">
-				<SessionIcon session={quote.session} />
+				<!-- The words name the session; the icon repeats them, so it is not announced twice. -->
+				<SessionIcon session={quote.session} decorative />
 				{describeSession(quote.session)}
 			</dd>
 			<dt>Status</dt>

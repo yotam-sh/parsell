@@ -108,10 +108,22 @@ Never edit `schema.d.ts` by hand; add a named alias in `src/lib/api/types.ts` in
   extended hours amber with the session icon, closed neutral). Sector headers write their change
   with its sign in a light step of the side's hue; the UI color tokens in `src/app.css` are
   checked for 4.5:1 by `src/lib/theme/uiColorTokens.test.ts`.
+- **What the change measures** is worded from the quote's `change_window`, never guessed from
+  its session (`describeChangeBaseline` in `src/lib/quotes/describeQuote.ts`): "since the
+  previous close" (the day's move, regular session), "in the last regular session" (closed, or
+  extended hours with no trade since the close), "since the last regular close" (after an
+  extended-hours trade). The details card shows the regular session's move beside an
+  after-hours move, and only then: without a trade since the close they are the same move.
 - **Freshness and staleness** (`src/lib/quotes/classifyPriceStatus.ts`): a closed market is
-  "market closed" and never stale; an end-of-day source is "End of day"; otherwise a price is
-  stale when older than its designed delay plus **5 minutes in the regular session** or
-  **30 minutes in extended hours** (thin trading).
+  "market closed" and never stale; an end-of-day source is "End of day"; in pre-market, after
+  hours and overnight, a quote with `change_window` `regular_session` is **"No trade since the
+  close"**, never stale (its price is the close by design, and thin after-hours trading is
+  normal); otherwise a price is stale when older than its designed delay plus **5 minutes in
+  the regular session** or **30 minutes in extended hours** (thin trading). "No trade since the
+  close" has no cue of its own on the tile, like a closed market: the dimmed fill and the
+  session icon say main hours are off, and the color is the last session's move (ADR 0008,
+  amendment of 2026-12-04). The details card and the tile's accessible name say it; a delayed
+  source keeps its corner mark and "Delayed" badge.
 - **Status cue on every tile, whatever its size:** a dashed inner edge when stale, a folded
   corner mark when delayed or end-of-day by design, in the tile's text color. It is drawn on the
   edge, so it needs no text space; a tile too small for it shows no change either. Badges spell

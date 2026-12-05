@@ -94,23 +94,31 @@ export function describeSessionIcon(session: TradingSession): string | null {
 	}
 }
 
-/** What the change is measured from, per session (docs/domain/market-sessions.md). */
-export function describeChangeBaseline(session: TradingSession): string {
-	switch (session) {
-		case 'regular':
-			return 'since the previous close';
-		case 'closed':
-			return 'in the last regular session';
-		default:
-			return 'since the last regular close';
-	}
+/**
+ * What the change measures, worded from the quote's `change_window` (never from `session`
+ * alone, docs/domain/market-sessions.md "Change % and its baseline"):
+ *
+ * - `regular_session` during the regular session: the day's move, "since the previous close".
+ * - `regular_session` in any other session (closed, or extended hours with no trade since the
+ *   close): the last regular session's move, "in the last regular session".
+ * - `since_regular_close`: the move since the most recent regular close, "since the last
+ *   regular close".
+ */
+export function describeChangeBaseline(quote: Pick<Quote, 'change_window' | 'session'>): string {
+	if (quote.change_window === 'since_regular_close') return 'since the last regular close';
+	return quote.session === 'regular' ? 'since the previous close' : 'in the last regular session';
 }
 
-/** Short text for the tile badge, or `null` when the tile needs none (live, closed). */
+/**
+ * Short text for the tile badge, or `null` when the tile needs none (live, closed, and no trade
+ * since the close from a real-time source).
+ */
 export function describePriceStatusBadge(status: PriceStatus): string | null {
 	switch (status.kind) {
 		case 'delayed':
 			return `Delayed ${status.delayMinutes}m`;
+		case 'no_trade_since_close':
+			return status.delayMinutes > 0 ? `Delayed ${status.delayMinutes}m` : null;
 		case 'end_of_day':
 			return 'End of day';
 		case 'stale':
@@ -137,6 +145,10 @@ export function describePriceStatus(status: PriceStatus): string {
 		}
 		case 'market_closed':
 			return 'Market closed, last close shown';
+		case 'no_trade_since_close':
+			return status.delayMinutes > 0
+				? `No trade since the close (source delays ${status.delayMinutes} min)`
+				: 'No trade since the close';
 	}
 }
 
@@ -160,7 +172,7 @@ export function buildTileAccessibleLabel(
 		[
 			profile.ticker,
 			profile.name,
-			`${describeChangePercentInWords(quote.change_percent)} ${describeChangeBaseline(quote.session)}`,
+			`${describeChangePercentInWords(quote.change_percent)} ${describeChangeBaseline(quote)}`,
 			formatPrice(quote.last_price, quote.currency_code),
 			describeSession(quote.session).toLowerCase(),
 			describePriceStatus(status).toLowerCase()
