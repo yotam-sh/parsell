@@ -1,6 +1,6 @@
 # 0013. Session calendar: our own data file for both markets, no calendar library
 
-- Status: Proposed
+- Status: Accepted (owner sign-off 2026-12-05, including holding Tel Aviv 2028 back)
 - Date: 2026-12-05
 - Deciders: owner, lead, market-data engineer
 
