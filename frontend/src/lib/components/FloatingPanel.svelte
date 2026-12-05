@@ -1,56 +1,48 @@
 <!--
 @component
-A panel fixed near a screen point or a tile, kept inside the viewport. Used by the tile tooltip
-(follows the pointer) and the tile menu (opens where the tile was clicked). Placement is
-measured after render, so the panel never covers the point it belongs to and never overflows.
+A panel fixed near a tile or a screen point, kept inside the viewport. Used by the tile
+tooltip (beside its tile, level with the pointer) and the tile menu (opens where the tile was
+clicked). Placement (`placeFloatingPanel`) is measured after render, so the panel never covers
+the tile it describes when there is room beside it, never covers the pointer, and never
+overflows.
 -->
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { placeFloatingPanel, type ScreenRectangle } from './placeFloatingPanel';
 	import type { ScreenPoint } from './tileInteractions';
 
 	interface Props {
-		/** Where to place the panel: below and right of this point, flipped near the edges. */
-		anchor: ScreenPoint;
+		/** The pointer (or the point clicked); `null` when the tile was reached by keyboard. */
+		anchor: ScreenPoint | null;
+		/** The tile the panel belongs to: the panel goes beside it when there is room. */
+		anchorRectangle?: ScreenRectangle | null;
 		children: Snippet;
 		/** Extra attributes for the panel element (role, id, aria attributes). */
 		[attribute: string]: unknown;
 	}
 
-	let { anchor, children, ...attributes }: Props = $props();
-
-	const POINTER_OFFSET_PX = 14;
-	const VIEWPORT_MARGIN_PX = 8;
+	let { anchor, anchorRectangle = null, children, ...attributes }: Props = $props();
 
 	let panelElement: HTMLDivElement | undefined = $state();
-	let placement = $state({ left: -9999, top: -9999 });
+	let placement = $state({ left: -9999, top: -9999, side: 'pointer' });
 
 	$effect(() => {
 		if (!panelElement) return;
-		const { offsetWidth: panelWidth, offsetHeight: panelHeight } = panelElement;
-		const viewportWidth = document.documentElement.clientWidth;
-		const viewportHeight = document.documentElement.clientHeight;
-		let left = anchor.x + POINTER_OFFSET_PX;
-		let top = anchor.y + POINTER_OFFSET_PX;
-		if (left + panelWidth > viewportWidth - VIEWPORT_MARGIN_PX)
-			left = anchor.x - POINTER_OFFSET_PX - panelWidth;
-		if (top + panelHeight > viewportHeight - VIEWPORT_MARGIN_PX)
-			top = anchor.y - POINTER_OFFSET_PX - panelHeight;
-		placement = {
-			left: Math.max(
-				VIEWPORT_MARGIN_PX,
-				Math.min(left, viewportWidth - panelWidth - VIEWPORT_MARGIN_PX)
-			),
-			top: Math.max(
-				VIEWPORT_MARGIN_PX,
-				Math.min(top, viewportHeight - panelHeight - VIEWPORT_MARGIN_PX)
-			)
-		};
+		placement = placeFloatingPanel({
+			anchorRectangle,
+			pointer: anchor,
+			panelWidth: panelElement.offsetWidth,
+			panelHeight: panelElement.offsetHeight,
+			viewportWidth: document.documentElement.clientWidth,
+			viewportHeight: document.documentElement.clientHeight
+		});
 	});
 </script>
 
 <div
 	bind:this={panelElement}
 	class="floating-panel"
+	data-side={placement.side}
 	style:transform="translate({placement.left}px, {placement.top}px)"
 	{...attributes}
 >
@@ -66,7 +58,7 @@ measured after render, so the panel never covers the point it belongs to and nev
 		max-width: min(22rem, calc(100vw - 16px));
 		padding: 0.8rem 0.95rem 0.85rem;
 		/* A lighter edge than other panels: it sits over bright tiles, not over the page. */
-		border: 1px solid #3b3f46;
+		border: 1px solid #464a51;
 		border-radius: 12px;
 		background: var(--raised-background-color);
 		color: var(--text-color);

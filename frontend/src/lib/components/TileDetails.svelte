@@ -7,10 +7,7 @@ source, and whether the tile's size is estimated.
 -->
 <script lang="ts">
 	import type { InstrumentProfile } from '#lib/api/types.ts';
-	import {
-		resolveChangeTextHex,
-		type ChangeColorPaletteName
-	} from '#lib/color/changeColorScale.ts';
+	import { resolveTileColors, type ChangeColorPaletteName } from '#lib/color/changeColorScale.ts';
 	import type { InstrumentQuoteCell } from '#lib/live/instrumentQuoteStore.svelte.ts';
 	import type { PriceClock } from '#lib/live/priceClock.svelte.ts';
 	import { classifyPriceStatus, measurePriceAgeSeconds } from '#lib/quotes/classifyPriceStatus.ts';
@@ -65,13 +62,16 @@ source, and whether the tile's size is estimated.
 	</div>
 	<p class="details-identity">{profile.exchange_name} · {sectorGroupNameFor(profile)}</p>
 	{#if quote && priceStatus}
+		{@const changeColors = resolveTileColors(quote.change_percent, quote.session, paletteName)}
 		<div class="details-quote">
 			<span class="details-price numeric">
 				{formatPrice(quote.last_price, quote.currency_code)}
 			</span>
+			<!-- The change in its tile's own colors, so the card and the tile read as one. -->
 			<span
 				class="details-change numeric"
-				style:color={resolveChangeTextHex(Number(quote.change_percent.toFixed(2)), paletteName)}
+				style:background-color={changeColors.fillHex}
+				style:color={changeColors.textHex}
 			>
 				{formatChangePercent(quote.change_percent)}
 			</span>
@@ -155,19 +155,24 @@ source, and whether the tile's size is estimated.
 	.details-quote {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: baseline;
-		gap: 0.1rem 0.6rem;
-		margin: 0.55rem 0 0.15rem;
+		align-items: center;
+		gap: 0.2rem 0.6rem;
+		margin: 0.6rem 0 0.15rem;
 	}
 
 	.details-price {
-		font-size: 1.375rem;
-		font-weight: 600;
-		letter-spacing: -0.02em;
+		font-size: 1.625rem;
+		font-weight: 650;
+		letter-spacing: -0.025em;
+		line-height: 1.15;
 	}
 
+	/* A pill in the tile's fill and text colors (4.5:1 checked by the color scale's tests). */
 	.details-change {
-		font-size: 0.9375rem;
+		padding: 0.15rem 0.5rem;
+		border-radius: 999px;
+		font-size: 0.875rem;
+		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
 	}
 
 	.details-baseline {
@@ -179,9 +184,9 @@ source, and whether the tile's size is estimated.
 		display: grid;
 		grid-template-columns: auto 1fr;
 		gap: 0.25rem 1rem;
-		margin: 0.5rem 0 0;
-		padding-top: 0.6rem;
-		border-top: 1px solid var(--hairline-color);
+		margin: 0.55rem 0 0;
+		padding-top: 0.65rem;
+		border-top: 1px solid var(--panel-border-color);
 	}
 
 	dt {
