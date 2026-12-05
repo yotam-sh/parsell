@@ -27,19 +27,6 @@ def test_bundled_calendar_data_is_valid() -> None:
     assert set(calendar_data.markets) == {"us_equities", "tel_aviv"}
 
 
-def test_calendar_data_covers_the_next_60_days() -> None:
-    """Fails 60 days before any market's data runs out, so CI forces the yearly update.
-
-    Deliberately uses the real date: this test exists to start failing on its own.
-    """
-    running_out = load_session_calendar().markets_needing_calendar_update(date.today())
-    assert not running_out, (
-        f"Session calendar data runs out soon (last covered day per market): {running_out}. "
-        "Add the next published year of holidays and shortened days to backend/src/parsell/"
-        "market_data/session_calendar.toml and move covered_through (procedure: ADR 0013)."
-    )
-
-
 def test_the_update_falls_due_60_days_before_the_data_ends() -> None:
     assert CALENDAR_UPDATE_LEAD_TIME.days == 60
     calendar = SessionCalendar(parse_session_calendar_data(SMALL_CALENDAR_TOML))

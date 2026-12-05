@@ -4,10 +4,12 @@ import argparse
 import json
 import sys
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 from parsell.app import create_app
 from parsell.config import DataMode, Settings
+from parsell.market_data.session_calendar import CALENDAR_UPDATE_LEAD_TIME, load_session_calendar
 
 
 def export_openapi_schema(output_path: Path | None) -> None:
@@ -31,6 +33,32 @@ def export_openapi_schema(output_path: Path | None) -> None:
         output_path.write_text(schema_text, encoding="utf-8", newline="\n")
 
 
+def check_calendar_coverage(today: date) -> int:
+    """Report whether the session calendar's data reaches far enough past ``today``.
+
+    Returns the process exit code: 0 when every market is covered for at least
+    ``CALENDAR_UPDATE_LEAD_TIME``, 1 when the yearly update is due. A weekly scheduled CI
+    workflow runs this, so the reminder does not depend on anyone opening a pull request,
+    and the test suite stays independent of the date it runs on (ADR 0013).
+    """
+    calendar = load_session_calendar()
+    markets_running_out = calendar.markets_needing_calendar_update(today)
+    if not markets_running_out:
+        sys.stdout.write(
+            f"Session calendar data covers at least {CALENDAR_UPDATE_LEAD_TIME.days} days "
+            f"past {today} for every market.\n"
+        )
+        return 0
+    for market_name, last_covered_day in sorted(markets_running_out.items()):
+        sys.stdout.write(f"{market_name}: data ends on {last_covered_day}.\n")
+    sys.stdout.write(
+        "The yearly session calendar update is due: add the next published year to "
+        "backend/src/parsell/market_data/session_calendar.toml "
+        "(procedure: docs/decisions/0013-session-calendar-data.md).\n"
+    )
+    return 1
+
+
 def main(arguments: Sequence[str] | None = None) -> int:
     """Entry point for the ``parsell`` command."""
     parser = argparse.ArgumentParser(prog="parsell", description=__doc__)
@@ -42,9 +70,16 @@ def main(arguments: Sequence[str] | None = None) -> int:
     export_command.add_argument(
         "output", nargs="?", type=Path, help="File to write. Prints to stdout when omitted."
     )
+    commands.add_parser(
+        "check-calendar-coverage",
+        help="Exit with 1 when the session calendar data runs out within "
+        f"{CALENDAR_UPDATE_LEAD_TIME.days} days.",
+    )
     parsed_arguments = parser.parse_args(arguments)
     if parsed_arguments.command == "export-openapi":
         export_openapi_schema(parsed_arguments.output)
+    elif parsed_arguments.command == "check-calendar-coverage":
+        return check_calendar_coverage(date.today())
     return 0
 
 
