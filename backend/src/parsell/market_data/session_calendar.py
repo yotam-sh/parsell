@@ -161,9 +161,18 @@ class _MarketCalendar:
         return trading_days
 
     def _utc_instant(self, local_date: date, wall_clock_time: time) -> datetime:
-        # Session boundaries never fall in a daylight-saving transition hour (02:00 in both
-        # New York and Israel), so the wall-clock time is never ambiguous or skipped.
-        return datetime.combine(local_date, wall_clock_time, tzinfo=self._time_zone).astimezone(UTC)
+        local_instant = datetime.combine(local_date, wall_clock_time, tzinfo=self._time_zone)
+        # A wall-clock time inside a daylight-saving transition is skipped or occurs twice;
+        # either way its two readings (fold 0 and 1) have different offsets. No boundary in
+        # today's data falls there (transitions happen around 02:00), but new hours or a new
+        # market could, and silently picking one reading would shift a session by an hour.
+        if local_instant.utcoffset() != local_instant.replace(fold=1).utcoffset():
+            raise SessionCalendarError(
+                f"{self.name}: a session boundary at {local_date} {wall_clock_time} falls in "
+                "a daylight-saving transition, so it names no single instant. Move the "
+                "boundary in session_calendar.toml."
+            )
+        return local_instant.astimezone(UTC)
 
 
 class SessionCalendar:
