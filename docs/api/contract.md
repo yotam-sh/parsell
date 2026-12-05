@@ -72,7 +72,9 @@ client never tracks additions and removals. Send `[]` to watch nothing.
 - `unpriced_instrument_ids`: the instrument exists (search and profiles find it), but no price
   is available right now, for example because its market has no price source yet (Tel Aviv
   in live mode until a compliant source exists, [ADR 0012](../decisions/0012-free-tier-source-matrix.md)).
-  **Keep the tile** and show that there is no price; never treat it as unknown. A later
+  **Keep the tile** and show that there is no price; never treat it as unknown. If the page
+  still holds a quote for it from an earlier message, **drop that quote**: the snapshot is the
+  server's current word, and an old price must not stand in for "no price". A later
   `updates` message may bring a quote for it, applied like any other.
 - `unknown_instrument_ids`: the data source does not know the identifier (delisted or
   mistyped). The page may remove it from its board.
@@ -154,3 +156,9 @@ ships.
   only in a `snapshot`; `updates` cannot yet say that an instrument a page already shows
   priced has lost its source (a provider outage, a revoked key). Until that is decided, its
   tile keeps the last quote and ages into stale, which at least is honest.
+- **The session of a market whose instruments are all unpriced.** A session reaches the page
+  only inside a `Quote`, so when every shown instrument of a market is unpriced (Tel Aviv in
+  live mode until it has a source), the page cannot name that market's session, although the
+  server's calendar knows it; the frontend then drops that market's session chip. Options:
+  carry each watched market's session in the `snapshot` (and its changes in `updates`), or a
+  small sessions endpoint.
