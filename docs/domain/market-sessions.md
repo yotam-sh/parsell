@@ -1,6 +1,6 @@
 # Market sessions and data freshness
 
-Last updated: 2026-12-04. Owner of this document: market-data engineer.
+Last updated: 2026-12-05. Owner of this document: market-data engineer.
 
 This note defines how Parsell models *when* a price was set and *how fresh* it is. Every
 quote shown in the UI carries both ([ADR 0003](../decisions/0003-market-data-provider-adapters.md)).
@@ -20,15 +20,26 @@ The **market** is the US equity market as a whole for US-listed instruments (the
 many venues, so one consolidated schedule applies), and TASE for Tel Aviv instruments. One
 board can show tiles in different sessions at the same moment.
 
-### United States (NYSE `XNYS`, Nasdaq `XNAS`, NYSE Arca `ARCX`, and others), New York time
+### United States, New York time
+
+Instruments listed on NYSE `XNYS`, Nasdaq `XNAS`, NYSE Arca `ARCX`, NYSE American `XASE`,
+Cboe BZX `BATS`, IEX `IEXG` and the Texas Stock Exchange `TXSE` all follow this schedule. These
+are the listing MICs in Finnhub's US symbol list; OTC securities (`OOTC`) are not covered, see
+[the session calendar](#the-session-calendar).
 
 | Session | Hours (America/New_York) | Notes |
 |---|---|---|
-| Overnight | 20:00 to 04:00, starting Sunday to Thursday evenings | Alternative trading systems (BOATS, reported by [Databento](https://databento.com/blog/us-equities-overnight-trading) to have had about 90% of overnight volume in early 2026, plus Bruce and MOON) trade 20:00 to 04:00. From **Sunday 6 December 2026** NYSE Arca also trades 21:00 to 04:00 (NYSE's FAQ), and Nasdaq reportedly does too (see below). A session that starts on the evening of day D belongs to trading day D+1. |
+| Overnight | 20:00 to 04:00, starting Sunday to Thursday evenings | Alternative trading systems (BOATS, reported by [Databento](https://databento.com/blog/us-equities-overnight-trading) to have had about 90% of overnight volume in early 2026, plus Bruce and MOON) trade 20:00 to 04:00. From **Sunday 6 December 2026** NYSE Arca also trades 21:00 to 04:00 (NYSE's FAQ), and Nasdaq reportedly does too (see below). A session that starts on the evening of day D belongs to trading day D+1 and runs only if D+1 is a trading day. |
 | Pre-market | 04:00 to 09:30 | |
 | Regular | 09:30 to 16:00 | Early close at 13:00 on some days (for example the day after Thanksgiving, Christmas Eve) |
-| Post-market | 16:00 to 20:00 | |
-| Closed | Weekends from Friday 20:00 to Sunday 20:00, and exchange holidays | |
+| Post-market | 16:00 to 20:00 | On early-close days, 13:00 to 17:00 |
+| Closed | Friday 20:00 to Sunday 20:00; the evening before a holiday (no overnight); holidays all day (no pre-market or post-market); after an early close, 17:00 until an overnight session starts at 20:00, if the next day trades | |
+
+On an early-close day the regular session ends at 13:00 and the late session at 17:00: NYSE's
+holidays page says the late sessions of NYSE Arca, NYSE American, NYSE National and NYSE
+Texas "will close at 5:00 p.m.", and its FAQ lists Christmas Eve 2026 as "Late Session through
+5:00 PM". In 2026 to 2028 every early close comes before a day without trading, so none of
+them is followed by an overnight session.
 
 **Overnight venues (verified 2026-12-03 in the M1 spike):**
 
@@ -61,8 +72,10 @@ board can show tiles in different sessions at the same moment.
   Sunday 27 December, 21:00. Martin Luther King Jr. Day (Monday 18 January 2027): no overnight
   session on Sunday 17 January; it resumes Monday 18 January, 21:00.
 
-The calendar is therefore **data-driven**: sessions and holidays are configuration plus a
-maintained calendar library, never constants scattered through code.
+The calendar is therefore **data-driven**: hours, holidays and shortened days live in one data
+file, each entry with its source and the date it was checked, never as constants scattered
+through code. No calendar library is used ([ADR 0013](../decisions/0013-session-calendar-data.md));
+see [the session calendar](#the-session-calendar).
 
 **One US schedule for every venue** (decided 2026-12-04): overnight runs 20:00 to 04:00, the
 ATSs' hours. The exchanges' 20:00 to 21:00 pause does not end the session, because the ATSs
@@ -81,6 +94,8 @@ Sunday to Thursday are wrong.
 |---|---|---|---|---|---|---|
 | Monday to Thursday | 09:25 | 09:59 to 10:00 (group A), 10:15 (group B) | to 17:14 to 17:15 (pre-closing) | 17:24 to 17:25 | 17:30 | [TASE hours](https://www.tase.co.il/en/content/knowledge_center/trading_vacation_schedule), checked 2026-12-03 |
 | Friday | 09:25 | same | to 13:34 to 13:35 | 13:44 to 13:45 | 13:50 | same |
+| Interim days of Passover and Sukkot, except Fridays | 09:25 | same | to 14:14 to 14:15 | 14:24 to 14:25 | 14:30 | same, checked 2026-12-05 |
+| Sunday, until 28 December 2025 | 09:25 | same | to 15:39 to 15:40 | 15:49 to 15:50 | | [FESE 2025 hours](https://www.fese.eu/app/uploads/2024/07/trading-hours-2025-1.pdf) and TASE's support page ("Sunday: 09:25-15:50"), checked 2026-12-05 |
 
 Group A is the Tamar universe of shares plus share-market ETFs; group B is other shares and
 convertibles. Phase starts are randomized within the stated ranges and can move with
@@ -91,8 +106,54 @@ whole span from the group A opening auction (09:59) to the end of the closing au
 Friday 13:45) as `REGULAR` for every TASE instrument (decided 2026-12-04): group B shares
 opening at 10:15 simply have no trade yet, which staleness shows, and the 17:25 to 17:30
 end-of-trading phase is `CLOSED` because the closing price is already set. TASE has no
-retail pre-market or post-market session for Parsell's purposes. Jewish holidays close the
-exchange.
+retail pre-market or post-market session for Parsell's purposes.
+
+Jewish holidays, their eves, and some public days (Memorial Day, Independence Day, Knesset
+election day) close the exchange. TASE does **not** shorten holiday eves; it closes on them.
+It also closes on a Friday before a Sunday that is a holiday eve or a public holiday (for
+example Friday 18 September 2026, before Yom Kippur Eve). The only shortened days are the
+interim days of Passover and Sukkot, which close at 14:25; an interim day that falls on a
+Friday keeps Friday hours. TASE's tables also list Sundays from 2026 on, but those rows concern
+settlement only. TASE does not trade foreign ETFs on 25 and 26 December, 1 January and Easter
+Monday, even on trading days. That rule applies to instruments, not to the exchange, and the
+calendar does not model it.
+
+## The session calendar
+
+`SessionCalendar` (`backend/src/parsell/market_data/session_calendar.py`) implements the rules
+above. Each trading day of a market has an ordered list of session spans in local time. The
+US overnight span starts on the evening before the day it belongs to, so a day that does not
+trade has no overnight session the evening before. Any instant outside every span is
+`CLOSED`. Its public methods take a MIC and a timezone-aware instant, and return UTC:
+
+| Method | Answers | Used for |
+|---|---|---|
+| `active_session_for` | The session the market is in at that instant | Labelling every quote's `session` |
+| `most_recent_regular_close` | When the latest regular session that ended at or before the instant ended | The baseline rule's "traded since the most recent regular close?" |
+| `next_session_change_after` | The next instant the session changes, and the new session | Re-labelling quotes at a boundary (for example 16:00 New York) without polling |
+| `covered_through`, `markets_needing_calendar_update` | How far the data reaches | Startup checks and the CI test below |
+
+An unknown MIC raises `UnknownMarketError`: it is never treated as US by default. `OOTC`
+(FINRA's "Other OTC") is deliberately unknown, because OTC securities have no overnight
+session and would need their own schedule.
+
+**Data.** Hours per weekday, holidays and shortened days live in
+`backend/src/parsell/market_data/session_calendar.toml`. Each entry names a source with its
+URL and the date it was checked, and the file is validated when loaded.
+[ADR 0013](../decisions/0013-session-calendar-data.md) explains why there is no calendar
+library and lists the checks.
+
+**Coverage, as of 2026-12-05:** US from 1 January 2026 to 31 December 2028 (NYSE publishes
+three years ahead). Tel Aviv from 1 November 2025 (before the switch to Monday-to-Friday
+trading) to 31 December 2027. TASE's 2028 table is published but leaves Friday 14 April 2028
+open against its own Friday rule, so 2028 waits for TASE to resolve it.
+
+**Past the end of the data the calendar refuses to answer.** It raises
+`CalendarCoverageError` rather than guess, because falling back to weekday hours would label a
+holiday as a regular session. A test fails once fewer than 60 days of data remain for any
+market (from 2 November 2027 with today's data), so CI forces the update well before
+production can reach the end. Live mode is to check coverage at startup (M2). The yearly
+update procedure, done each November, is in ADR 0013.
 
 ## Freshness
 
@@ -155,9 +216,14 @@ are at full strength, which is exactly the situation the dimming exists to commu
 
 - Instruments are identified as `MIC:TICKER`, for example `XNAS:AAPL`, `XNYS:IBM`,
   `XTAE:TEVA`. Adapters translate vendor formats (`TEVA.TA`, `TEVA:TASE`) at the boundary.
-- Vendors may report a **segment MIC** instead of the operating MIC: Twelve Data returns
-  `XNGS` (Nasdaq Global Select) for Apple. Parsell uses operating MICs (`XNAS`), so adapters
-  map segment MICs to their operating MIC using the ISO 10383 list.
+- Vendors may report a **segment MIC** for a market tier: Twelve Data returns `XNGS` (Nasdaq
+  Global Select) for Apple. Parsell uses the listing exchange's MIC (`XNAS`), so adapters map
+  tier MICs such as `XNGS`, `XNMS` and `XNCM` to `XNAS` using the ISO 10383 list. Note that
+  ISO 10383 also classifies `ARCX` and `XASE` as segments of `XNYS`, and `BATS` as a segment of
+  `XCBO` (checked 2026-12-05). Finnhub's list and Parsell's identifiers keep them, because each
+  is a separate listing exchange. Earlier notes call all of Finnhub's MICs "operating MICs",
+  which ISO 10383 does not support. The exact mapping rule is settled with the M2 search
+  adapter.
 - **TASE prices are quoted in agorot** (ILA, hundredths of a shekel) by many sources, and in
   shekels (ILS) by others. Adapters normalize every price to major currency units (ILS) and
   set `currency_code`; nothing downstream divides by 100. Measured on 2026-12-03: Yahoo

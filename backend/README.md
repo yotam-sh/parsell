@@ -13,7 +13,10 @@ API contract: [docs/api/contract.md](../docs/api/contract.md).
 | `src/parsell/config.py` | All settings (`PARSELL_*` environment variables, documented in `../.env.example`) |
 | `src/parsell/models.py` | `ParsellModel`, the base for every model that crosses the API |
 | `src/parsell/market_data/` | Instruments, quotes, the `MarketDataGateway` seam, and providers |
-| `src/parsell/market_data/fixtures/` | Sample data and simulated ticks for development, tests and screenshots |
+| `src/parsell/market_data/session_calendar.py` | `SessionCalendar`: which session each market is in, the most recent regular close, the next session change ([market sessions](../docs/domain/market-sessions.md#the-session-calendar)) |
+| `src/parsell/market_data/session_calendar.toml` | Hours, holidays and shortened days per market, each with its source; updated every November ([ADR 0013](../docs/decisions/0013-session-calendar-data.md)) |
+| `src/parsell/market_data/session_calendar_data.py` | Schema and load-time checks for the calendar data file |
+| `src/parsell/market_data/fixtures/` | Sample data and simulated ticks for development, tests and screenshots; each scenario is a fixed instant whose sessions come from the session calendar |
 | `src/parsell/boards/` | Board models and the guests' example board |
 | `src/parsell/api/` | HTTP routes, the `/api/live` WebSocket, and the extended OpenAPI schema |
 | `src/parsell/cli.py` | The `parsell` command (for example `parsell export-openapi`) |
