@@ -52,7 +52,7 @@ export const CARD_SURFACE_COLOR: OklchColor = {
 
 /** The raised surface of popovers and the details card (`--raised-background-color`). */
 export const RAISED_SURFACE_COLOR: OklchColor = {
-	lightness: 0.28,
+	lightness: 0.3,
 	chroma: 0.01,
 	hueDegrees: 260
 };
@@ -88,7 +88,7 @@ export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPa
  * keeps its chroma (as far as the sRGB gamut allows at the lower lightness), so an after-hours
  * gain still reads green and a loss red.
  */
-const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.35;
+const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.28;
 const OFF_HOURS_CHROMA_KEPT = 1;
 
 /**

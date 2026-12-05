@@ -245,7 +245,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	.instrument-tile:hover {
 		box-shadow:
 			inset 0 1px 0 rgb(255 255 255 / 0.1),
-			inset 0 0 0 2px rgb(255 255 255 / 0.7),
+			inset 0 0 0 2px rgb(255 255 255 / 0.55),
 			0 1px 2px rgb(0 0 0 / 0.45);
 	}
 
@@ -269,7 +269,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	.tile-labels.change-beside-ticker {
 		flex-direction: row;
 		align-items: baseline;
-		gap: 0.4em;
+		gap: 0.3em;
 	}
 
 	/* The session icon names the session; smaller than the ticker so it qualifies, not shouts. */

@@ -29,7 +29,9 @@ export const MINIMUM_PRICE_DETAIL_FONT_PX = 12;
 
 /** Average advance of one character, as a fraction of the font size. */
 const TICKER_CHARACTER_WIDTH_EM = 0.68; // bold capitals
-const DIGIT_CHARACTER_WIDTH_EM = 0.68; // tabular digits, signs and the wider % sign (Inter)
+// Tabular digits, signs and the wider % sign (Inter): 0.644 em measured in the browser (visual
+// pass 2), plus a small margin; the clipping check runs over every shot.
+const DIGIT_CHARACTER_WIDTH_EM = 0.66;
 const NAME_CHARACTER_WIDTH_EM = 0.55; // mixed-case words
 const LINE_HEIGHT_EM = 1.2;
 /** The status badge has its own padding and a little vertical breathing room. */
@@ -104,7 +106,7 @@ const NOTHING_FITS: Omit<
 };
 
 /** Space between the ticker and a change beside it. */
-const BESIDE_TICKER_GAP_EM = 0.4;
+const BESIDE_TICKER_GAP_EM = 0.3;
 
 function clamp(value: number, minimum: number, maximum: number): number {
 	return Math.min(maximum, Math.max(minimum, value));

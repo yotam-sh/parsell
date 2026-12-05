@@ -26,11 +26,11 @@
 
 :root {
 	color-scheme: dark;
-	/* Surfaces in OKLCH lightness, hue 260: page 0.13, board tray 0.2, card 0.24, raised 0.28. */
+	/* Surfaces in OKLCH lightness, hue 260: page 0.13, board tray 0.2, card 0.24, raised 0.3. */
 	--page-background-color: #06070a;
 	--board-background-color: #14161a;
 	--card-background-color: #1d1f24;
-	--raised-background-color: #26292e;
+	--raised-background-color: #2b2e33;
 	--panel-background-color: var(--raised-background-color);
 	--hairline-color: #2b2e33;
 	--card-edge-color: #32363b;
