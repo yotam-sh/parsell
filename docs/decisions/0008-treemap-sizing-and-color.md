@@ -1,6 +1,6 @@
 # 0008. Treemap views, sizing and color
 
-- Status: Accepted (amended 2026-12-05; the base-share amendment is proposed)
+- Status: Accepted (amended 2026-12-05)
 - Date: 2026-12-03
 - Deciders: owner, lead, frontend engineer
 
@@ -187,11 +187,10 @@ values the M3 amendment left open, and changed how some of them are shown:
   session (open green, extended hours amber with the session icon, closed neutral). The
   palette select became a "Color-blind safe" switch in the board card's header.
 
-## Amendment (2026-12-05, proposed, awaiting the owner): a base share of area for every tile
+## Amendment (2026-12-05): a base share of area for every tile
 
-Status of this amendment: **proposed**. It changes the owner's square-root sizing rule above, so
-it takes effect only when the owner confirms it; until then it ships on the unpushed visual-pass
-branch for review with the stills.
+**Accepted by the owner on 2026-12-05**, after reviewing visual pass 2's stills. It refines the
+owner's square-root sizing rule above (proposed by the frontend engineer, decided by the owner).
 
 Visual pass 2 found that square-root sizing still made slivers on real screens: on a phone, a
 USD 9 billion Tel Aviv company next to USD 4 trillion companies became a tile 7 px wide (14 px on
@@ -199,7 +198,7 @@ a desktop), too thin for any label and for a finger (WCAG 2.2 asks for 24 by 24 
 Raising slivers by geometry alone (a minimum pixel area) does not help, because squarified rows
 make slivers out of tiles with enough area.
 
-Proposal: every tile's area weight is the square root of its market cap **plus 1/8 of the
+Rule: every tile's area weight is the square root of its market cap **plus 1/8 of the
 board's largest weight**. Order is kept (a bigger company always gets a bigger tile), the range
 is compressed further (on the example board the largest tile is about 6.6 times the smallest
 instead of 22 times), and the thinnest tile on the example board is 24 px on a 390 px phone and
@@ -213,7 +212,8 @@ tiles into an "Other" tile (rejected: hides the user's own choices).
 The decision stands; the second visual pass ([ADR 0010](0010-visual-quality-process.md)) tuned
 these values. Unit tests still sweep every fill for 4.5:1.
 
-- **Neutral and hue path:** the neutral is a charcoal with the UI's faint cool tint (OKLCH 0.31,
+- **Neutral and hue path:** the neutral is a charcoal with the UI's faint cool tint (OKLCH 0.325
+  since the charcoal lift of 2026-12-05, 0.31 before;
   0.007, 260), because an achromatic gray beside the cool surfaces read as brownish. Colors blend
   from it in OKLab, so losses pass through cool rose and gains through teal; a test checks that
   no move from -6% to +6% has a hue in the brown (30 to 80 degrees) or olive (90 to 135 degrees)

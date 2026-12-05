@@ -27,21 +27,21 @@
 :root {
 	color-scheme: dark;
 	/* Surfaces in OKLCH lightness, hue 260: page 0.13, board tray 0.2, card 0.24, raised 0.3. */
-	--page-background-color: #06070a;
-	--board-background-color: #14161a;
-	--card-background-color: #1d1f24;
-	--raised-background-color: #2b2e33;
+	--page-background-color: #101215;
+	--board-background-color: #17191d;
+	--card-background-color: #212328;
+	--raised-background-color: #2f3237;
 	--panel-background-color: var(--raised-background-color);
-	--hairline-color: #2b2e33;
-	--card-edge-color: #32363b;
-	--panel-border-color: #373b40;
-	--control-background-color: #24272b;
-	--control-border-color: #373b40;
-	--control-hover-background-color: #2b2e33;
-	--control-selected-background-color: #303339;
+	--hairline-color: #2f3237;
+	--card-edge-color: #363a3f;
+	--panel-border-color: #3b3f44;
+	--control-background-color: #282b2f;
+	--control-border-color: #3b3f44;
+	--control-hover-background-color: #2f3237;
+	--control-selected-background-color: #34373d;
 	--text-color: #eceff2;
 	--text-muted-color: #a0a5ac;
-	--text-subtle-color: #979ca3;
+	--text-subtle-color: #9ca1a8;
 	--focus-ring-color: #6bc3f4;
 	--link-color: #6bc3f4;
 	--accent-background-color: #eceff2;
