@@ -72,6 +72,29 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 		})
 	);
 
+	/**
+	 * The size each tile's labels were last fitted to. While tiles glide after an add or remove,
+	 * existing tiles keep these sizes, so the change's first frame moves tiles without also
+	 * refitting every tile's text; the labels refit once, when the glide ends (ADR 0005 budget).
+	 * New tiles fit their own size at once. A plain variable, not state: it only remembers.
+	 */
+	let settledLabelSizes = new Map<string, { width: number; height: number }>();
+	const labelSizes = $derived.by(() => {
+		const currentSizes = new Map(
+			layout.tiles.map((tile) => [tile.instrumentId, { width: tile.width, height: tile.height }])
+		);
+		if (!animateLayout) {
+			settledLabelSizes = currentSizes;
+			return currentSizes;
+		}
+		return new Map(
+			[...currentSizes].map(([instrumentId, size]) => [
+				instrumentId,
+				settledLabelSizes.get(instrumentId) ?? size
+			])
+		);
+	});
+
 	function summarizeGroup(group: PositionedGroup): GroupChangeSummary {
 		return summarizeGroupChange(
 			group.members.map((member) => {
@@ -158,8 +181,8 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 					profile={tile.instrument}
 					quoteCell={quoteStore.quoteCellFor(tile.instrumentId)}
 					{clock}
-					width={tile.width}
-					height={tile.height}
+					width={labelSizes.get(tile.instrumentId)?.width ?? tile.width}
+					height={labelSizes.get(tile.instrumentId)?.height ?? tile.height}
 					{paletteName}
 					{interactions}
 				/>

@@ -158,4 +158,27 @@ describe('fitTileLabels', () => {
 		expect(fitTileLabels({ ...narrowTile, nameLength: 10 }).showName).toBe(true);
 		expect(fitTileLabels({ ...narrowTile, nameLength: 30 }).showName).toBe(false);
 	});
+
+	it('uses whole-pixel sizes, so a small re-layout leaves most tiles’ text as it was', () => {
+		let unchangedCount = 0;
+		let sampleCount = 0;
+		for (let width = 60; width <= 400; width += 7) {
+			for (let height = 40; height <= 300; height += 11) {
+				const before = fitTileLabels({ ...AAPL_LABELS, width, height });
+				for (const size of [before.tickerFontPx, before.detailFontPx, before.statusCornerMarkPx]) {
+					expect(Number.isInteger(size)).toBe(true);
+				}
+				// Removing one of 200 tiles moves its neighbours' sides by a pixel or two.
+				const after = fitTileLabels({ ...AAPL_LABELS, width: width + 2, height: height + 1 });
+				sampleCount += 1;
+				if (
+					after.tickerFontPx === before.tickerFontPx &&
+					after.detailFontPx === before.detailFontPx
+				) {
+					unchangedCount += 1;
+				}
+			}
+		}
+		expect(unchangedCount / sampleCount).toBeGreaterThan(0.8);
+	});
 });
