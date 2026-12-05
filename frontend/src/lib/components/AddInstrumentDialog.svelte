@@ -204,7 +204,7 @@ page behind it inert; the parent returns focus to where it was when the palette 
 					Your board has {instrumentLimit} stocks, the most a guest board can hold. Remove one to make
 					room for another.
 				</p>
-				<button type="button" class="close-button" aria-label="Close" onclick={onClose}>
+				<button type="button" class="close-button" aria-label="Close (Esc)" onclick={onClose}>
 					<kbd>Esc</kbd>
 				</button>
 			</div>
@@ -239,7 +239,7 @@ page behind it inert; the parent returns focus to where it was when the palette 
 					oninput={handleQueryInput}
 					onkeydown={handleInputKeydown}
 				/>
-				<button type="button" class="close-button" aria-label="Close" onclick={onClose}>
+				<button type="button" class="close-button" aria-label="Close (Esc)" onclick={onClose}>
 					<kbd>Esc</kbd>
 				</button>
 			</div>

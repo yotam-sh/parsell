@@ -154,6 +154,26 @@ describe('GuestBoardScreen', () => {
 		expect((document.querySelector('dialog') as HTMLDialogElement).open).toBe(false);
 	});
 
+	it('on a Mac opens the palette with Command+K only, leaving Control+K to text editing', async () => {
+		const platformSpy = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+		try {
+			const fake = createFakeDependencies();
+			render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+			await screen.findByRole('heading', { name: 'Example board' });
+			const palette = document.querySelector('dialog') as HTMLDialogElement;
+			const addButton = screen.getByRole('button', { name: 'Add a stock' });
+			expect(addButton.getAttribute('aria-keyshortcuts')).toBe('Meta+K');
+			expect(addButton.textContent).toContain('⌘K');
+
+			await fireEvent.keyDown(document.body, { key: 'k', ctrlKey: true });
+			expect(palette.open).toBe(false);
+			await fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+			expect(palette.open).toBe(true);
+		} finally {
+			platformSpy.mockRestore();
+		}
+	});
+
 	it('returns focus to the Add a stock button when the palette closes without adding', async () => {
 		const fake = createFakeDependencies();
 		render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
@@ -164,7 +184,7 @@ describe('GuestBoardScreen', () => {
 		expect(document.activeElement).toBe(
 			screen.getByRole('combobox', { name: 'Ticker or company name' })
 		);
-		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Close (Esc)' }));
 		await waitFor(() => expect(document.activeElement).toBe(addButton));
 	});
 
