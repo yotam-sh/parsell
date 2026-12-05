@@ -68,7 +68,8 @@ def quote_after_trade(
         trade_price: Price of the trade, in major currency units.
         traded_at: When the trade happened at the venue (timezone-aware).
         now: The instant the new quote describes; later than ``traded_at`` by the source's
-            delay and any latency (timezone-aware).
+            delay and any latency (timezone-aware). A ``now`` before ``traded_at`` (clock
+            skew) is treated as ``traded_at``.
         session_calendar: Decides the session at ``now`` and the most recent regular close.
 
     Returns:
@@ -82,6 +83,11 @@ def quote_after_trade(
     """
     if traded_at < latest_quote.priced_at:
         return latest_quote
+    # A trade cannot be known before it happened. A server clock slightly behind the venue
+    # would otherwise judge a trade stamped just after the close as a regular-session trade,
+    # and every later after-hours trade would then measure from the wrong close (review of
+    # 2026-12-05).
+    now = max(now, traded_at)
     market_identifier_code, _ = split_instrument_id(latest_quote.instrument_id)
     session_now = session_calendar.active_session_for(market_identifier_code, now)
     close = session_calendar.most_recent_regular_close(market_identifier_code, now)
@@ -161,7 +167,11 @@ def _last_regular_session_view(
     return _regular_session_quote(
         latest_quote,
         last_price=price_at_close,
-        baseline_close=price_at_close / (1 + latest_quote.regular_session_change_percent / 100),
+        # Rounded like every price: the move is rounded to 4 decimals, so the division only
+        # approximates the close, and the noise would otherwise reach the JSON.
+        baseline_close=round(
+            price_at_close / (1 + latest_quote.regular_session_change_percent / 100), 4
+        ),
         priced_at=close,
         session=session,
     )

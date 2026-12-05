@@ -119,6 +119,31 @@ def test_first_after_hours_trade_switches_to_the_move_since_the_close(
     assert quote.priced_at == traded_at
 
 
+def test_trade_known_before_its_own_timestamp_is_judged_at_its_timestamp(
+    calendar: SessionCalendar,
+) -> None:
+    """A server clock 0.2 s behind the venue: a trade stamped 0.1 s after the close arrives
+    at a "now" 0.1 s before it. Judged at that "now", it would count toward the regular
+    session, and every later after-hours trade would measure from the day before's close."""
+    at_the_close = us_quote(
+        last_price=101.5, regular_session_change_percent=1.5, priced_at=WEDNESDAY_CLOSE
+    )
+    traded_at = new_york(28, 16, 0, 0, 100_000)
+    skewed_now = new_york(28, 15, 59, 59, 900_000)
+    first_after_close = quote_after_trade(
+        at_the_close, 101.6, traded_at, now=skewed_now, session_calendar=calendar
+    )
+    assert first_after_close.session is TradingSession.POST_MARKET
+    assert first_after_close.change_window is ChangeWindow.SINCE_REGULAR_CLOSE
+    assert first_after_close.baseline_close == 101.5
+    half_past = new_york(28, 16, 30)
+    later = quote_after_trade(
+        first_after_close, 103.03, half_past, now=half_past, session_calendar=calendar
+    )
+    assert later.baseline_close == 101.5
+    assert later.change_percent == pytest.approx(1.5074, abs=0.0001)
+
+
 def test_first_after_hours_trade_without_a_closing_print_uses_the_last_regular_price(
     calendar: SessionCalendar,
 ) -> None:

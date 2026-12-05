@@ -6,15 +6,14 @@ instrument is in comes from the real session calendar at that instant, so fixtur
 live mode share one source of truth and the calendar is exercised end to end. The table these
 instants must reproduce is in docs/api/contract.md ("Fixture mode").
 
-Only sessions come from the instant: fixture prices are still stamped with the current time,
-so tiles never look stale (see the fixture gateway).
+Sessions and price ages come from the instant: a price set in the current session is
+stamped with the current time, so it never looks stale, while a closed market's price, or an
+extended-hours price with no trade since the close, is as old as the most recent regular close
+is at the scenario's instant (see the fixture gateway).
 """
 
 from datetime import UTC, datetime
 from enum import StrEnum
-
-from parsell.market_data.quotes import TradingSession
-from parsell.market_data.session_calendar import load_session_calendar
 
 TEL_AVIV_MARKET_IDENTIFIER_CODE = "XTAE"
 
@@ -53,14 +52,3 @@ _INSTANT_BY_SCENARIO: dict[FixtureScenario, datetime] = {
 def instant_of_scenario(scenario: FixtureScenario) -> datetime:
     """Return the fixed UTC instant that ``scenario`` simulates."""
     return _INSTANT_BY_SCENARIO[scenario]
-
-
-def session_in_scenario(scenario: FixtureScenario, market_identifier_code: str) -> TradingSession:
-    """Return the session an instrument on ``market_identifier_code`` is in during ``scenario``.
-
-    Raises:
-        UnknownMarketError: for a market the session calendar does not cover.
-    """
-    return load_session_calendar().active_session_for(
-        market_identifier_code, instant_of_scenario(scenario)
-    )
