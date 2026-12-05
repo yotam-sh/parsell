@@ -306,9 +306,9 @@ page behind it inert; the parent returns focus to where it was when the palette 
 <style>
 	/* A command palette: near the top, raised, quick to appear (ADR 0010 amendment). */
 	.add-instrument-dialog {
-		width: min(36rem, calc(100vw - 1.5rem));
-		max-height: min(32rem, calc(100dvh - 4rem));
-		margin: min(14vh, 7rem) auto auto;
+		width: min(40rem, calc(100vw - 1.5rem));
+		max-height: min(34rem, calc(100dvh - 4rem));
+		margin: min(16vh, 8.5rem) auto auto;
 		padding: 0;
 		border: 1px solid var(--panel-border-color);
 		border-radius: 14px;
@@ -323,7 +323,7 @@ page behind it inert; the parent returns focus to where it was when the palette 
 	}
 
 	.add-instrument-dialog::backdrop {
-		background: rgb(4 5 7 / 0.55);
+		background: rgb(4 5 7 / 0.62);
 		backdrop-filter: blur(2px);
 	}
 
@@ -450,7 +450,7 @@ page behind it inert; the parent returns focus to where it was when the palette 
 		grid-template-columns: 4.25rem minmax(0, 1fr) auto;
 		align-items: center;
 		gap: 0.75rem;
-		padding: 0.6rem 0.65rem;
+		padding: 0.7rem 0.75rem;
 		border-radius: var(--radius-small);
 		font-size: 0.875rem;
 		cursor: pointer;
@@ -458,7 +458,7 @@ page behind it inert; the parent returns focus to where it was when the palette 
 	}
 
 	.search-result.active {
-		background: rgb(255 255 255 / 0.07);
+		background: rgb(255 255 255 / 0.09);
 		box-shadow: inset 2px 0 0 var(--focus-ring-color);
 	}
 

@@ -46,6 +46,7 @@ the stock back.
 	import BoardLegend from './BoardLegend.svelte';
 	import EqualTileGrid from './EqualTileGrid.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
+	import type { ScreenRectangle } from './placeFloatingPanel.ts';
 	import { isTextEntryElement } from './keyboardTargets.ts';
 	import SectorTreemap from './SectorTreemap.svelte';
 	import SessionIcon from './SessionIcon.svelte';
@@ -88,7 +89,10 @@ the stock back.
 
 	// Tooltip (hover or focus) and tile menu (click, Enter, context menu).
 	let describedInstrumentId = $state<InstrumentId | null>(null);
-	let tooltipAnchor = $state<ScreenPoint>({ x: 0, y: 0 });
+	/** The pointer over the described tile, or `null` when it was reached by keyboard. */
+	let tooltipPointer = $state<ScreenPoint | null>(null);
+	/** The described tile's rectangle: the details card goes beside it, not over it. */
+	let tooltipTileRectangle = $state<ScreenRectangle | null>(null);
 	let menuInstrumentId = $state<InstrumentId | null>(null);
 	let menuAnchor = $state<ScreenPoint>({ x: 0, y: 0 });
 	let menuTileElement: HTMLElement | null = null;
@@ -440,10 +444,11 @@ the stock back.
 		showDetails(instrumentId, tileElement, pointer) {
 			if (menuInstrumentId !== null) return;
 			describedInstrumentId = instrumentId;
-			tooltipAnchor = pointer ?? anchorForTile(tileElement);
+			tooltipTileRectangle = tileElement.getBoundingClientRect();
+			tooltipPointer = pointer;
 		},
 		followPointer(pointer) {
-			if (describedInstrumentId !== null) tooltipAnchor = pointer;
+			if (describedInstrumentId !== null) tooltipPointer = pointer;
 		},
 		hideDetails(instrumentId) {
 			if (describedInstrumentId === instrumentId) describedInstrumentId = null;
@@ -697,7 +702,12 @@ the stock back.
 </div>
 
 {#if describedProfile}
-	<FloatingPanel anchor={tooltipAnchor} role="tooltip" id={interactions.tooltipElementId}>
+	<FloatingPanel
+		anchor={tooltipPointer}
+		anchorRectangle={tooltipTileRectangle}
+		role="tooltip"
+		id={interactions.tooltipElementId}
+	>
 		<TileDetails
 			profile={describedProfile}
 			quoteCell={quoteStore.quoteCellFor(describedProfile.instrument_id)}
