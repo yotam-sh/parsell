@@ -85,9 +85,9 @@ of its adapter, visible through `priced_at` staleness, not a different session.
 
 ### Tel Aviv Stock Exchange (`XTAE`), Israel time
 
-Since **5 January 2026** TASE trades **Monday to Friday** (previously Sunday to Thursday).
-TASE's own page words it as "As of January 4th, 2026" (a Sunday, the first day without
-trading); the first Monday session was 5 January. Calendars or libraries that still assume
+From the week of **4 January 2026** TASE trades **Monday to Friday** (previously Sunday to
+Thursday); the first session was Monday 5 January. TASE's own page words it as "As of January
+4th, 2026", that Sunday being the first day without trading. Calendars or libraries that still assume
 Sunday to Thursday are wrong.
 
 | Day | Pre-opening | Opening auction | Continuous trading | Closing auction | End of trading phase | Source |
@@ -131,7 +131,7 @@ trade has no overnight session the evening before. Any instant outside every spa
 | `active_session_for` | The session the market is in at that instant | Labelling every quote's `session` |
 | `most_recent_regular_close` | When the latest regular session that ended at or before the instant ended | The baseline rule's "traded since the most recent regular close?" |
 | `next_session_change_after` | The next instant the session changes, and the new session | Re-labelling quotes at a boundary (for example 16:00 New York) without polling |
-| `covered_through`, `markets_needing_calendar_update` | How far the data reaches | Startup checks and the CI test below |
+| `covered_through`, `markets_needing_calendar_update` | How far the data reaches | The weekly coverage check and live mode's startup and daily checks (below) |
 
 An unknown MIC raises `UnknownMarketError`: it is never treated as US by default. `OOTC`
 (FINRA's "Other OTC") is deliberately unknown, because OTC securities have no overnight
@@ -139,7 +139,9 @@ session and would need their own schedule.
 
 **Data.** Hours per weekday, holidays and shortened days live in
 `backend/src/parsell/market_data/session_calendar.toml`. Each entry names a source with its
-URL and the date it was checked, and the file is validated when loaded.
+URL and the date it was checked, and the file is validated when loaded. Coverage always
+ends on a 31 December, and every whole covered year must list its holidays, so moving the end
+date without entering the year's dates is refused.
 [ADR 0013](../decisions/0013-session-calendar-data.md) explains why there is no calendar
 library and lists the checks.
 
@@ -150,10 +152,11 @@ open against its own Friday rule, so 2028 waits for TASE to resolve it.
 
 **Past the end of the data the calendar refuses to answer.** It raises
 `CalendarCoverageError` rather than guess, because falling back to weekday hours would label a
-holiday as a regular session. A test fails once fewer than 60 days of data remain for any
-market (from 2 November 2027 with today's data), so CI forces the update well before
-production can reach the end. Live mode is to check coverage at startup (M2). The yearly
-update procedure, done each November, is in ADR 0013.
+holiday as a regular session. `parsell check-calendar-coverage` fails once fewer than 60 days
+of data remain for any market (from 2 November 2027 with today's data); a scheduled GitHub
+Actions workflow runs it every Monday, and GitHub emails the owner when it fails. Live mode
+is to run the same check at startup and daily while it runs (M2). The yearly update
+procedure, done each November, is in ADR 0013.
 
 ## Freshness
 
@@ -222,7 +225,8 @@ are at full strength, which is exactly the situation the dimming exists to commu
   ISO 10383 also classifies `ARCX` and `XASE` as segments of `XNYS`, and `BATS` as a segment of
   `XCBO` (checked 2026-12-05). Finnhub's list and Parsell's identifiers keep them, because each
   is a separate listing exchange. Earlier notes call all of Finnhub's MICs "operating MICs",
-  which ISO 10383 does not support. The exact mapping rule is settled with the M2 search
+  which ISO 10383 does not support; [ADR 0012's amendment](../decisions/0012-free-tier-source-matrix.md#amendment-2026-12-05-mic-wording)
+  corrects it there. The exact mapping rule is settled with the M2 search
   adapter.
 - **TASE prices are quoted in agorot** (ILA, hundredths of a shekel) by many sources, and in
   shekels (ILS) by others. Adapters normalize every price to major currency units (ILS) and

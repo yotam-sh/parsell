@@ -1,7 +1,7 @@
 # 0012. Free-tier source matrix: Finnhub for US, Bank of Israel for FX, a compliant Tel Aviv source by M2
 
 - Status: Accepted (owner decisions of 2026-12-04 recorded below; the Tel Aviv price source
-  is chosen by M2)
+  is chosen by M2; amended 2026-12-05)
 - Date: 2026-12-03 (spike), 2026-12-04 (owner decisions)
 - Deciders: owner, lead, market-data engineer
 
@@ -273,3 +273,15 @@ known rate carries over weekends and holidays. Fallback: Twelve Data `/exchange_
   stream silent in post-market (then the stream should not be described to users as covering
   extended hours at all), the 7 December measurement shows no exchange overnight trades,
   or tiles routinely show stale prices during the regular session for watched liquid stocks.
+
+## Amendment (2026-12-05): MIC wording
+
+Facts 5 and the Search section above describe Finnhub's US list as carrying an "operating
+MIC" per symbol. Checked against the ISO 10383 list on 2026-12-05 while building the session
+calendar ([ADR 0013](0013-session-calendar-data.md)), that is only partly true: `XNYS`, `XNAS`,
+`IEXG` and `TXSE` are operating MICs, but `ARCX` and `XASE` are segments of `XNYS`, and `BATS`
+is a segment of `XCBO`. Parsell keeps each of them as the MIC in `MIC:TICKER`, because each is
+a separate listing exchange; only market-tier MICs such as Nasdaq's `XNGS` map to their
+exchange (`XNAS`). The rule is stated in
+[market sessions](../domain/market-sessions.md#identifiers-and-currencies) and is settled in
+full with the M2 search adapter. The source choice above is unchanged.
