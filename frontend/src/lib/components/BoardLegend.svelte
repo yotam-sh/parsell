@@ -86,9 +86,12 @@ board explains it whenever such tiles are shown.
 		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 	}
 
+	/* Shaped like a miniature tile (wider than tall), like the board note's gray swatch, so
+	   it reads as a sample of the tiles rather than as a checkbox. The faint outline stays:
+	   the dimmed fill is dark and would otherwise sink into the card. */
 	.dimmed-swatch {
-		width: 0.8rem;
-		height: 0.8rem;
+		width: 1.1rem;
+		height: 0.75rem;
 		border-radius: 3px;
 		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
 	}

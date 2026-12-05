@@ -144,7 +144,9 @@ export function describePriceStatus(status: PriceStatus): string {
 				: `Stale: no new price for ${quietFor}`;
 		}
 		case 'market_closed':
-			return 'Market closed, last close shown';
+			// "Last price", not "last close": a delayed source's last price can still predate
+			// the closing auction's print for a few minutes after a market closes.
+			return 'Market closed, last price shown';
 		case 'no_trade_since_close':
 			return status.delayMinutes > 0
 				? `No trade since the close (source delays ${status.delayMinutes} min)`

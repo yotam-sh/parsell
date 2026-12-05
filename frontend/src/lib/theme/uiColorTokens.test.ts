@@ -115,7 +115,7 @@ describe('UI color tokens (app.css)', () => {
 					expect(
 						measureOklabDistance(unpricedGray, candidate),
 						`${paletteName} ${hundredths / 100}%`
-					).toBeGreaterThanOrEqual(0.085);
+					).toBeGreaterThanOrEqual(0.09);
 				}
 			}
 		}

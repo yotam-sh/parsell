@@ -678,7 +678,9 @@ with a notice offering to remove them (docs/api/contract.md, snapshot lists).
 			</div>
 		</div>
 
-		<!-- Names the stocks without a price, whose tiles are gray; announced when it appears. -->
+		<!-- Names the stocks without a price, whose tiles are gray; announced when it appears.
+		     The live region stays rendered while empty: one that enters the accessibility tree
+		     together with its content is often not announced (NVDA with Chrome, for example). -->
 		<p class="unpriced-note" aria-live="polite" aria-atomic="true">
 			{#if unpricedInstrumentsNote}
 				<span class="unpriced-swatch" aria-hidden="true"></span>
@@ -1181,18 +1183,21 @@ with a notice offering to remove them (docs/api/contract.md, snapshot lists).
 		color: var(--text-muted-color);
 	}
 
+	/* Empty, it takes no space but stays rendered, so its first content is announced. */
 	.unpriced-note:empty {
-		display: none;
+		margin: 0;
 	}
 
+	/* A miniature gray tile: wider than tall, filled, without an outline, and level with the
+	   first line, so it reads as a sample of the tiles rather than as a checkbox to tick. */
 	.unpriced-swatch {
 		flex: none;
-		align-self: center;
-		width: 0.8rem;
-		height: 0.8rem;
+		align-self: flex-start;
+		width: 1.1rem;
+		height: 0.75rem;
+		margin-top: calc((1lh - 0.75rem) / 2);
 		border-radius: 3px;
 		background: var(--unpriced-tile-background-color);
-		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
 	}
 
 	.unpriced-headline {

@@ -60,7 +60,7 @@ const STATUS_CASES: {
 			priced_at: minutesAgo(600)
 		},
 		cue: null,
-		spokenStatus: /market closed, market closed, last close shown\.$/
+		spokenStatus: /market closed, market closed, last price shown\.$/
 	},
 	{
 		status: 'traded after hours',
