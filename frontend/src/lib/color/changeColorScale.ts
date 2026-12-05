@@ -38,21 +38,21 @@ interface ChangeColorPalette {
  * the tiles and sector headers sit on. Dimmed fills move toward it.
  */
 export const BOARD_BACKGROUND_COLOR: OklchColor = {
-	lightness: 0.2,
+	lightness: 0.215,
 	chroma: 0.008,
 	hueDegrees: 260
 };
 
 /** The card around the board (`--card-background-color`). */
 export const CARD_SURFACE_COLOR: OklchColor = {
-	lightness: 0.24,
+	lightness: 0.255,
 	chroma: 0.009,
 	hueDegrees: 260
 };
 
 /** The raised surface of popovers and the details card (`--raised-background-color`). */
 export const RAISED_SURFACE_COLOR: OklchColor = {
-	lightness: 0.3,
+	lightness: 0.315,
 	chroma: 0.01,
 	hueDegrees: 260
 };
@@ -62,7 +62,7 @@ export const RAISED_SURFACE_COLOR: OklchColor = {
  * achromatic gray next to cool surfaces reads warm, as a brownish gray; this one reads neutral.
  * Colors blend from it in OKLab, so the scale is continuous through 0%.
  */
-const NEUTRAL_CHANGE_COLOR: OklchColor = { lightness: 0.31, chroma: 0.007, hueDegrees: 260 };
+const NEUTRAL_CHANGE_COLOR: OklchColor = { lightness: 0.325, chroma: 0.007, hueDegrees: 260 };
 
 export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPalette> = {
 	red_green: {

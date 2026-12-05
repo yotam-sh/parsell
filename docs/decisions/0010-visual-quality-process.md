@@ -116,5 +116,24 @@ of 30 medians), pass 2's best round 201.75, its last 200. Medians stay between 6
 a bar of 9; the phone shot's detail (5) is lowest, because tiles about 44 px wide cannot hold a
 signed change at a legible size. Color rose about a point on most shots; light and the dimmed
 after-hours color stay at about 6. Numbers and the measured budgets are in
-[frontend/README.md](../../frontend/README.md); the base-share sizing change is a proposed
-amendment to [ADR 0008](0008-treemap-sizing-and-color.md), pending the owner.
+[frontend/README.md](../../frontend/README.md); the base-share sizing change is an
+amendment to [ADR 0008](0008-treemap-sizing-and-color.md), accepted by the owner at the gate.
+
+## Amendment (2026-12-05): the owner's gate for visual pass 2
+
+The owner reviewed pass 2's stills and decided to **approve and ship** rather than run a third
+pass now, with two changes:
+
+- **The base share of area for every tile** ([ADR 0008](0008-treemap-sizing-and-color.md)) is
+  accepted.
+- **Surfaces lift from near-black to charcoal**, answering the critics' repeated "page, card and
+  tiles read as one near-black": the page moves from OKLCH lightness 0.13 to 0.18, and the board
+  tray, card, raised surfaces, controls, edges and the neutral tile color each move up 0.015,
+  so the steps between page, card and tiles are kept. Hue and chroma are unchanged. The
+  subtle text color rises from 0.69 to 0.71 lightness so it keeps 4.5:1 on the lightest
+  control surface (the token contrast test caught the shortfall).
+
+A light theme was offered and not chosen. Deferred to a later pass, best run with real data
+when boards look like real use: signed changes on phone tiles about 44 px wide, motion tuning
+judged live, and the after-hours dimmed color, on which the critics disagreed. The critics'
+plateau near 7 under the stricter prompt is recorded above; the owner's judgment is the bar.
