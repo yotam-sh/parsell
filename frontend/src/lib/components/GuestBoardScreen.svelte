@@ -47,6 +47,11 @@ the stock back.
 	import EqualTileGrid from './EqualTileGrid.svelte';
 	import FloatingPanel from './FloatingPanel.svelte';
 	import type { ScreenRectangle } from './placeFloatingPanel.ts';
+	import {
+		describePaletteShortcut,
+		detectApplePlatform,
+		isPaletteShortcut
+	} from './keyboardPlatform.ts';
 	import { isTextEntryElement } from './keyboardTargets.ts';
 	import SectorTreemap from './SectorTreemap.svelte';
 	import SessionIcon from './SessionIcon.svelte';
@@ -109,11 +114,14 @@ the stock back.
 	/** What the live region says; notices are announced here, not by the visible list. */
 	let announcement = $state('');
 
-	const isApplePlatform =
-		typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
+	// Detected once: the platform does not change while the page is open.
+	const isApplePlatform = detectApplePlatform(
+		typeof navigator === 'undefined' ? undefined : navigator
+	);
 	const undoShortcutName = isApplePlatform ? 'Command+Z' : 'Control+Z';
 	const undoShortcutHint = isApplePlatform ? '⌘Z' : 'Ctrl+Z';
 	const paletteShortcutHint = isApplePlatform ? '⌘K' : 'Ctrl K';
+	const paletteShortcutNames = describePaletteShortcut(isApplePlatform);
 	/** Where focus was before the palette opened; it goes back there when the palette closes. */
 	let focusBeforePalette: HTMLElement | null = null;
 
@@ -310,16 +318,12 @@ the stock back.
 	}
 
 	/**
-	 * Control+K (Command+K on a Mac) anywhere opens the add-stock palette, and closes it again
-	 * when it is open. It works from text fields too: it is the page's one command shortcut.
+	 * Control+K (Command+K, and only Command, on Apple platforms, where Control+K edits text)
+	 * anywhere opens the add-stock palette, and closes it again when it is open. It works from
+	 * text fields too: it is the page's one command shortcut.
 	 */
 	function handleGlobalKeydown(event: KeyboardEvent) {
-		const isPaletteShortcut =
-			(event.ctrlKey || event.metaKey) &&
-			!event.altKey &&
-			!event.shiftKey &&
-			event.key.toLowerCase() === 'k';
-		if (!isPaletteShortcut) {
+		if (!isPaletteShortcut(event, isApplePlatform)) {
 			handleUndoShortcut(event);
 			return;
 		}
@@ -514,7 +518,7 @@ the stock back.
 			class="add-button"
 			aria-label="Add a stock"
 			aria-haspopup="dialog"
-			aria-keyshortcuts="Control+K Meta+K"
+			aria-keyshortcuts={paletteShortcutNames}
 			onclick={openAddPalette}
 		>
 			<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
@@ -1329,9 +1333,11 @@ the stock back.
 			font-size: 1.25rem;
 		}
 
-		/* One line of chips: short market names ("US", "Tel Aviv") instead of every exchange. */
+		/*
+		 * Short market names ("US", "Tel Aviv") instead of every exchange keep the chips on one
+		 * line on most phones; on the narrowest they wrap rather than run off the screen.
+		 */
 		.market-sessions {
-			flex-wrap: nowrap;
 			gap: 0.35rem;
 			font-size: 0.75rem;
 		}
@@ -1440,6 +1446,31 @@ the stock back.
 		.view-switch label {
 			padding: 0.25rem 0.65rem;
 			font-size: 0.75rem;
+		}
+	}
+
+	/*
+	 * Under about 360 px (in rem, so a larger default font moves the switch with it) the mark,
+	 * the whole warning and "Add" no longer fit one row. The warning takes a row of its own
+	 * rather than be clipped, and may wrap there as a last resort: it must always be readable.
+	 */
+	@media (max-width: 22.4375rem) {
+		.app-bar {
+			flex-wrap: wrap;
+			row-gap: 0;
+		}
+
+		/* A zero-height full-width item ends the first row, so the warning starts the second. */
+		.app-bar::after {
+			content: '';
+			order: 1;
+			flex-basis: 100%;
+		}
+
+		.sample-data-notice {
+			order: 2;
+			margin: 0.375rem 0 0;
+			white-space: normal;
 		}
 	}
 </style>

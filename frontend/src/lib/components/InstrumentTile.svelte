@@ -324,7 +324,9 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	/*
 	 * The badge sits on a darker step of the tile's own color; both colors come from the color
 	 * scale, whose tests check the badge text for 4.5:1 on every fill. It is drawn a little
-	 * smaller than the detail lines, so it qualifies the price without shouting.
+	 * smaller than the detail lines, so it qualifies the price without shouting, but never under
+	 * 11 px: it is the honesty cue. Label fitting sizes the badge at the full detail size
+	 * (11 px or more), so the floor never makes it wider than its fitted room.
 	 */
 	.status-badge {
 		margin: 0.2em 0;
@@ -333,7 +335,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		border-radius: 999px;
 		background: var(--status-badge-backing-color);
 		color: var(--status-badge-text-color);
-		font-size: calc(var(--detail-font-size) * 0.86);
+		font-size: max(11px, calc(var(--detail-font-size) * 0.86));
 		font-weight: 520;
 		line-height: 1.3;
 		white-space: nowrap;

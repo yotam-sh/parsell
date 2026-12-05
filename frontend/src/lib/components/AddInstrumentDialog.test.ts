@@ -153,7 +153,7 @@ describe('AddInstrumentDialog', () => {
 
 	it('closes from its close button', async () => {
 		const { onClose } = renderDialog();
-		await fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+		await fireEvent.click(screen.getByRole('button', { name: 'Close (Esc)' }));
 		expect(onClose).toHaveBeenCalled();
 	});
 });
