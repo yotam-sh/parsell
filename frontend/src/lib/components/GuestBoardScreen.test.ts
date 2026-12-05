@@ -117,6 +117,7 @@ describe('GuestBoardScreen', () => {
 				buildQuote({ instrument_id: 'XNAS:AAPL', session: 'post_market' }),
 				buildQuote({ instrument_id: 'XTAE:TEVA', session: 'post_market' })
 			],
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: []
 		});
 		const heading = screen.getByRole('region', { name: 'Example board' });
@@ -215,6 +216,7 @@ describe('GuestBoardScreen', () => {
 		fake.sendFromServer({
 			type: 'snapshot',
 			quotes: [buildQuote({ instrument_id: 'XNAS:AAPL', source_provider: 'fixtures' })],
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: []
 		});
 		expect(await screen.findByText('Sample data, not real prices.')).toBeTruthy();
@@ -257,6 +259,7 @@ describe('GuestBoardScreen', () => {
 		fake.sendFromServer({
 			type: 'snapshot',
 			quotes: [buildQuote({ instrument_id: 'XNAS:AAPL' })],
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: ['XTAE:TEVA']
 		});
 		const hiddenMessage =

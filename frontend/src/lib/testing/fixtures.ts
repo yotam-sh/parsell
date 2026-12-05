@@ -41,6 +41,7 @@ export function buildQuote(overrides: Partial<Quote> = {}): Quote {
 		baseline_close: 100,
 		change_percent: 1,
 		regular_session_change_percent: 1,
+		change_window: 'regular_session',
 		session: 'regular',
 		freshness: 'real_time',
 		delay_minutes: 0,

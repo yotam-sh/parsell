@@ -14,6 +14,7 @@ describe('reduceLiveServerMessage', () => {
 		const fromSnapshot = reduceLiveServerMessage(stored, {
 			type: 'snapshot',
 			quotes: [movedApple, teva],
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: []
 		});
 		const fromUpdates = reduceLiveServerMessage(stored, {
@@ -64,6 +65,7 @@ describe('reduceLiveServerMessage', () => {
 		const effect = reduceLiveServerMessage(new Map(), {
 			type: 'snapshot',
 			quotes: [apple],
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: ['XNAS:GONE']
 		});
 		expect(effect.unknownInstrumentIds).toEqual(['XNAS:GONE']);

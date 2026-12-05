@@ -37,6 +37,15 @@
         "title": "BoardView",
         "type": "string"
       },
+      "ChangeWindow": {
+        "description": "What span of trading ``change_percent`` measures, so the UI can word the move.\n\n- ``regular_session``: a regular session's move. During that session it is the current\n  one (from the close before it to the latest price); otherwise it is the most recent\n  one, either because the market is closed or because the instrument has not traded\n  since that session's close during pre-market, post-market or overnight hours. In\n  extended hours this value therefore means \"no trade since the close\", which is\n  normal for thinly traded stocks and is not a sign of stale data. ``baseline_close``\n  is the close before that session.\n- ``since_regular_close``: the move since the most recent regular close, from trades\n  after it. Only during pre-market, post-market or overnight sessions;\n  ``baseline_close`` is that close.\n\nThe rule is in docs/domain/market-sessions.md (\"Change % and its baseline\").",
+        "enum": [
+          "regular_session",
+          "since_regular_close"
+        ],
+        "title": "ChangeWindow",
+        "type": "string"
+      },
       "DataMode": {
         "description": "Where market data comes from (ADR 0003).",
         "enum": [
@@ -262,7 +271,7 @@
         "description": "The latest known price of one instrument, with its session and freshness.",
         "properties": {
           "baseline_close": {
-            "description": "The close that ``change_percent`` is measured from; chosen per session as defined\nin docs/domain/market-sessions.md.",
+            "description": "The close that ``change_percent`` is measured from; ``change_window`` says which\none (rules in docs/domain/market-sessions.md).",
             "exclusiveMinimum": 0,
             "title": "Baseline Close",
             "type": "number"
@@ -272,6 +281,10 @@
             "readOnly": true,
             "title": "Change Percent",
             "type": "number"
+          },
+          "change_window": {
+            "$ref": "#/components/schemas/ChangeWindow",
+            "description": "What ``change_percent`` measures: a regular session's move, or the move since the\nmost recent regular close (extended hours only). Word the change from this field;\n``regular_session`` during extended hours means the instrument has not traded since\nthe close, which is not staleness."
           },
           "currency_code": {
             "description": "ISO 4217 currency of ``last_price`` and ``baseline_close``.",
@@ -306,7 +319,7 @@
             "type": "string"
           },
           "regular_session_change_percent": {
-            "description": "Move of the current or most recent regular session, shown in tooltips next to an\nextended-hours move.",
+            "description": "Move of the current or most recent regular session, shown in tooltips next to an\nextended-hours move. Equals ``change_percent`` when ``change_window`` is\n``regular_session``.",
             "title": "Regular Session Change Percent",
             "type": "number"
           },
@@ -324,6 +337,7 @@
           "last_price",
           "currency_code",
           "baseline_close",
+          "change_window",
           "regular_session_change_percent",
           "session",
           "freshness",
@@ -336,9 +350,10 @@
         "type": "object"
       },
       "QuoteSnapshotMessage": {
-        "description": "Server to client: latest quotes for a newly watched set, sent once per ``watch``.",
+        "description": "Server to client: the state of a newly watched set, sent once per ``watch``.\n\nEvery watched identifier appears in exactly one of ``quotes``,\n``unpriced_instrument_ids`` and ``unknown_instrument_ids``, each in request order with\nduplicates collapsed.",
         "properties": {
           "quotes": {
+            "description": "Latest quotes of the watched instruments that have a price.",
             "items": {
               "$ref": "#/components/schemas/Quote"
             },
@@ -352,17 +367,26 @@
             "type": "string"
           },
           "unknown_instrument_ids": {
-            "description": "Requested identifiers the data source does not know (for example, delisted).",
+            "description": "Requested identifiers the data source does not know (for example, delisted or\nmistyped). The page may remove them from its board.",
             "items": {
               "type": "string"
             },
             "title": "Unknown Instrument Ids",
+            "type": "array"
+          },
+          "unpriced_instrument_ids": {
+            "description": "Known instruments with no price right now, for example a market without a price\nsource yet. Keep their tiles and show that no price is available; never treat them as\nunknown. A later ``updates`` message may bring a quote for one, applied as usual.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unpriced Instrument Ids",
             "type": "array"
           }
         },
         "required": [
           "type",
           "quotes",
+          "unpriced_instrument_ids",
           "unknown_instrument_ids"
         ],
         "title": "QuoteSnapshotMessage",
@@ -393,7 +417,7 @@
         "type": "object"
       },
       "TradingSession": {
-        "description": "The trading period a price comes from, per the instrument's own exchange.",
+        "description": "The session the instrument's market is in now, when the quote is served.\n\nNot the session the latest price came from: at 03:00 New York a US quote says\n``OVERNIGHT`` even if its price was set at 16:00, and ``priced_at`` shows how old that\nprice is (decided 2026-12-04, docs/domain/market-sessions.md). So a quote can change\nonly its session when a boundary passes without a trade. The session calendar\n(``parsell.market_data.session_calendar``) decides which session applies.",
         "enum": [
           "pre_market",
           "regular",
@@ -643,7 +667,7 @@
     },
     "/api/quotes": {
       "get": {
-        "description": "Latest quote per requested instrument, in request order; unknown ones are left out.",
+        "description": "Latest quote per requested instrument, in request order, duplicates collapsed.\n\nInstruments without a price right now and unknown identifiers are both left out; the\nlive WebSocket's snapshot tells the two apart.",
         "operationId": "read_latest_quotes_api_quotes_get",
         "parameters": [
           {

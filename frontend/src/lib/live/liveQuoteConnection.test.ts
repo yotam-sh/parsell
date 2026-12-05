@@ -161,7 +161,7 @@ describe('LiveQuoteConnection', () => {
 		expect(sockets).toHaveLength(3);
 		latestSocket().simulateOpen();
 		latestSocket().simulateServerText(
-			'{"type":"snapshot","quotes":[],"unknown_instrument_ids":[]}'
+			'{"type":"snapshot","quotes":[],"unpriced_instrument_ids":[],"unknown_instrument_ids":[]}'
 		);
 		latestSocket().simulateDrop();
 		vi.advanceTimersByTime(INITIAL_RECONNECT_DELAY_MILLISECONDS);

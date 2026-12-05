@@ -95,7 +95,10 @@ export interface paths {
 		};
 		/**
 		 * Read Latest Quotes
-		 * @description Latest quote per requested instrument, in request order; unknown ones are left out.
+		 * @description Latest quote per requested instrument, in request order, duplicates collapsed.
+		 *
+		 *     Instruments without a price right now and unknown identifiers are both left out; the
+		 *     live WebSocket's snapshot tells the two apart.
 		 */
 		get: operations['read_latest_quotes_api_quotes_get'];
 		put?: never;
@@ -130,6 +133,25 @@ export interface components {
 		 * @enum {string}
 		 */
 		BoardView: 'by_sector' | 'equal';
+		/**
+		 * ChangeWindow
+		 * @description What span of trading ``change_percent`` measures, so the UI can word the move.
+		 *
+		 *     - ``regular_session``: a regular session's move. During that session it is the current
+		 *       one (from the close before it to the latest price); otherwise it is the most recent
+		 *       one, either because the market is closed or because the instrument has not traded
+		 *       since that session's close during pre-market, post-market or overnight hours. In
+		 *       extended hours this value therefore means "no trade since the close", which is
+		 *       normal for thinly traded stocks and is not a sign of stale data. ``baseline_close``
+		 *       is the close before that session.
+		 *     - ``since_regular_close``: the move since the most recent regular close, from trades
+		 *       after it. Only during pre-market, post-market or overnight sessions;
+		 *       ``baseline_close`` is that close.
+		 *
+		 *     The rule is in docs/domain/market-sessions.md ("Change % and its baseline").
+		 * @enum {string}
+		 */
+		ChangeWindow: 'regular_session' | 'since_regular_close';
 		/**
 		 * DataMode
 		 * @description Where market data comes from (ADR 0003).
@@ -239,8 +261,8 @@ export interface components {
 		Quote: {
 			/**
 			 * Baseline Close
-			 * @description The close that ``change_percent`` is measured from; chosen per session as defined
-			 *     in docs/domain/market-sessions.md.
+			 * @description The close that ``change_percent`` is measured from; ``change_window`` says which
+			 *     one (rules in docs/domain/market-sessions.md).
 			 */
 			baseline_close: number;
 			/**
@@ -248,6 +270,13 @@ export interface components {
 			 * @description Move from ``baseline_close`` to ``last_price``: the value that colors the tile.
 			 */
 			readonly change_percent: number;
+			/**
+			 * @description What ``change_percent`` measures: a regular session's move, or the move since the
+			 *     most recent regular close (extended hours only). Word the change from this field;
+			 *     ``regular_session`` during extended hours means the instrument has not traded since
+			 *     the close, which is not staleness.
+			 */
+			change_window: components['schemas']['ChangeWindow'];
 			/**
 			 * Currency Code
 			 * @description ISO 4217 currency of ``last_price`` and ``baseline_close``.
@@ -275,7 +304,8 @@ export interface components {
 			/**
 			 * Regular Session Change Percent
 			 * @description Move of the current or most recent regular session, shown in tooltips next to an
-			 *     extended-hours move.
+			 *     extended-hours move. Equals ``change_percent`` when ``change_window`` is
+			 *     ``regular_session``.
 			 */
 			regular_session_change_percent: number;
 			session: components['schemas']['TradingSession'];
@@ -287,10 +317,17 @@ export interface components {
 		};
 		/**
 		 * QuoteSnapshotMessage
-		 * @description Server to client: latest quotes for a newly watched set, sent once per ``watch``.
+		 * @description Server to client: the state of a newly watched set, sent once per ``watch``.
+		 *
+		 *     Every watched identifier appears in exactly one of ``quotes``,
+		 *     ``unpriced_instrument_ids`` and ``unknown_instrument_ids``, each in request order with
+		 *     duplicates collapsed.
 		 */
 		QuoteSnapshotMessage: {
-			/** Quotes */
+			/**
+			 * Quotes
+			 * @description Latest quotes of the watched instruments that have a price.
+			 */
 			quotes: components['schemas']['Quote'][];
 			/**
 			 * @description discriminator enum property added by openapi-typescript
@@ -299,9 +336,17 @@ export interface components {
 			type: 'snapshot';
 			/**
 			 * Unknown Instrument Ids
-			 * @description Requested identifiers the data source does not know (for example, delisted).
+			 * @description Requested identifiers the data source does not know (for example, delisted or
+			 *     mistyped). The page may remove them from its board.
 			 */
 			unknown_instrument_ids: string[];
+			/**
+			 * Unpriced Instrument Ids
+			 * @description Known instruments with no price right now, for example a market without a price
+			 *     source yet. Keep their tiles and show that no price is available; never treat them as
+			 *     unknown. A later ``updates`` message may bring a quote for one, applied as usual.
+			 */
+			unpriced_instrument_ids: string[];
 		};
 		/**
 		 * QuoteUpdatesMessage
@@ -318,7 +363,13 @@ export interface components {
 		};
 		/**
 		 * TradingSession
-		 * @description The trading period a price comes from, per the instrument's own exchange.
+		 * @description The session the instrument's market is in now, when the quote is served.
+		 *
+		 *     Not the session the latest price came from: at 03:00 New York a US quote says
+		 *     ``OVERNIGHT`` even if its price was set at 16:00, and ``priced_at`` shows how old that
+		 *     price is (decided 2026-12-04, docs/domain/market-sessions.md). So a quote can change
+		 *     only its session when a boundary passes without a trade. The session calendar
+		 *     (``parsell.market_data.session_calendar``) decides which session applies.
 		 * @enum {string}
 		 */
 		TradingSession: 'pre_market' | 'regular' | 'post_market' | 'overnight' | 'closed';
