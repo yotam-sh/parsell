@@ -55,9 +55,6 @@ TEL_AVIV_FIXTURE_DELAY_MINUTES = 15
 """Tel Aviv fixture quotes are labelled as delayed, as the free sources are expected to be,
 so the UI's delayed-data treatment is exercised."""
 
-CLOSED_MARKET_PRICE_AGE = timedelta(hours=3)
-"""How old a closed market's last price appears. Illustrative: only being in the past matters."""
-
 REGULAR_SESSION_TICK_VOLATILITY = 0.0008
 EXTENDED_HOURS_TICK_VOLATILITY = 0.0004
 """Standard deviation of one simulated tick, as a fraction of price. Extended hours move less."""
@@ -80,8 +77,11 @@ class _FixtureInstrumentRecord(ParsellModel):
     """Close of the regular session before the most recent one."""
     regular_change_percent: float
     """Move of the most recent regular session."""
-    extended_change_percent: float
-    """Move after the most recent regular close, used in extended-hours scenarios."""
+    extended_change_percent: float | None
+    """Move since the most recent regular close, from extended-hours trades; read only in
+    extended-hours scenarios. ``null`` when the instrument has not traded since that close
+    (thin after-hours trading, and every Tel Aviv instrument, since TASE has no extended
+    hours): its quote then shows the most recent regular session's move."""
 
 
 class _FixtureFile(ParsellModel):
@@ -94,7 +94,7 @@ class _FixtureInstrument:
     profile: InstrumentProfile
     previous_close: float
     regular_change_percent: float
-    extended_change_percent: float
+    extended_change_percent: float | None
 
     @property
     def most_recent_close_price(self) -> float:
@@ -290,7 +290,7 @@ class FixtureMarketDataGateway:
             instrument_id
             for instrument_id in watched_instrument_ids
             if instrument_id in self._latest_quotes_by_id
-            and self._latest_quotes_by_id[instrument_id].session is not TradingSession.CLOSED
+            and _trades_in_simulation(self._latest_quotes_by_id[instrument_id])
         )
         if not tradable_instrument_ids:
             return []
@@ -328,23 +328,34 @@ class FixtureMarketDataGateway:
         freshness, delay_minutes = _freshness_for(profile.market_identifier_code)
         most_recent_close_price = round(instrument.most_recent_close_price, 4)
         previous_close = round(instrument.previous_close, 4)
-        if session in EXTENDED_HOURS_SESSIONS:
-            # Traded since the close: measured from that close (market-sessions.md).
+        # Rules: market-sessions.md, "Change % and its baseline".
+        if session in EXTENDED_HOURS_SESSIONS and instrument.extended_change_percent is not None:
+            # Traded since the close: the move since that close, priced just now.
             change_window = ChangeWindow.SINCE_REGULAR_CLOSE
             baseline_close = most_recent_close_price
             last_price = round(
                 most_recent_close_price * (1 + instrument.extended_change_percent / 100), 4
             )
-        else:
-            # Regular session, or closed: the most recent regular session's move.
+            scenario_price_age = timedelta(minutes=delay_minutes)
+        elif session is TradingSession.REGULAR:
+            # The session's move so far, priced just now (minus the source's delay).
             change_window = ChangeWindow.REGULAR_SESSION
             baseline_close = previous_close
             last_price = most_recent_close_price
-        scenario_price_age = (
-            CLOSED_MARKET_PRICE_AGE
-            if session is TradingSession.CLOSED
-            else timedelta(minutes=delay_minutes)
-        )
+            scenario_price_age = timedelta(minutes=delay_minutes)
+        else:
+            # Closed, or extended hours with no trade since the close: the most recent
+            # regular session's move, priced at that session's close. The close's real age
+            # makes such tiles honestly old, which the UI must not mistake for staleness.
+            change_window = ChangeWindow.REGULAR_SESSION
+            baseline_close = previous_close
+            last_price = most_recent_close_price
+            scenario_price_age = (
+                self._scenario_instant
+                - self._session_calendar.most_recent_regular_close(
+                    profile.market_identifier_code, self._scenario_instant
+                )
+            )
         quote = Quote(
             instrument_id=profile.instrument_id,
             last_price=last_price,
@@ -389,6 +400,22 @@ class FixtureMarketDataGateway:
         scenario_price_age = self._scenario_instant - moved_quote.priced_at
         self._scenario_price_age_by_id[quote.instrument_id] = scenario_price_age
         return moved_quote.model_copy(update={"priced_at": datetime.now(UTC) - scenario_price_age})
+
+
+def _trades_in_simulation(quote: Quote) -> bool:
+    """Whether simulated ticks may move this quote.
+
+    Closed markets never trade. An instrument with no trade since the close does not trade
+    during extended hours either: it stands for a stock nobody trades after hours, and a
+    tick would switch it to the move since the close (``quote_after_trade``), so the state
+    the UI must show would vanish within seconds. Its first trade is covered by unit tests.
+    """
+    if quote.session is TradingSession.CLOSED:
+        return False
+    return not (
+        quote.session in EXTENDED_HOURS_SESSIONS
+        and quote.change_window is ChangeWindow.REGULAR_SESSION
+    )
 
 
 def _freshness_for(market_identifier_code: str) -> tuple[Freshness, int]:

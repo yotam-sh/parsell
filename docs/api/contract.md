@@ -100,10 +100,24 @@ shown on demand:
 | `us_post_market` | 00:00 Israel, 17:00 New York | post-market | closed |
 | `weekend` | Saturday | closed | closed |
 
+**Extended hours, with and without a trade since the close.** In the three extended-hours
+scenarios, 5 of the 15 US instruments (`XNAS:AVGO`, `XNYS:JPM`, `XNYS:LLY`, `XNYS:V`,
+`XNYS:XOM`) have **not traded since the most recent regular close**, as thinly traded stocks
+often have not: `change_window` is `regular_session`, `last_price` is that close,
+`baseline_close` the close before it, and `priced_at` is as old as that close (1 hour in
+`us_post_market`, 11 hours in `israel_morning`, 15 hours in `us_pre_market`). The other 10
+have traded after hours (`since_regular_close`, priced just now); `XNYS:BRK.B` traded at
+exactly its close, so it shows 0.00% beside tiles that show their last session's move.
+Closed markets are priced at their most recent regular close too (Tel Aviv in `us_regular`:
+35 minutes ago; the US at the weekend: 13 hours).
+
 `PARSELL_FIXTURE_TICK_INTERVAL_SECONDS` sets how often watched, tradable instruments move
-(default 1.5). Closed markets never tick. `0` freezes prices for repeatable screenshots;
-frozen quotes are re-stamped with the current time on every read, so tiles never age into
-looking stale.
+(default 1.5). Closed markets never tick, and neither do instruments without a trade since
+the close during extended hours, so that state stays on screen (their first trade, which
+switches them to `since_regular_close`, is covered by unit tests). Every tick goes through
+the same baseline rule live mode will use. `0` freezes prices for repeatable screenshots;
+frozen quotes are re-stamped on every read and keep their age (just now for a trading
+instrument, the close's age for the others), so tiles never age into looking stale.
 
 ## Open questions for M2
 

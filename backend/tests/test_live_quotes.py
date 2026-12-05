@@ -11,7 +11,7 @@ from starlette.testclient import WebSocketTestSession
 
 from parsell.api.live import BINARY_FRAME_EXPLANATION, MAX_WATCHED_INSTRUMENTS_PER_CONNECTION
 from parsell.app import create_app
-from parsell.market_data.fixtures.gateway import FixtureMarketDataGateway
+from parsell.market_data.fixtures.gateway import FixtureMarketDataGateway, load_fixture_instruments
 from parsell.market_data.fixtures.scenarios import FixtureScenario
 from parsell.market_data.quotes import Quote, TradingSession
 from tests.support import TestClientFactory, make_test_settings
@@ -77,6 +77,47 @@ def test_closed_markets_do_not_tick() -> None:
     subscription.replace_instruments(["XNAS:AAPL", "XTAE:TEVA"])
     assert gateway.publish_simulated_tick() == []
     subscription.close()
+
+
+US_FIXTURE_IDS = sorted(
+    instrument_id for instrument_id in load_fixture_instruments() if instrument_id[:4] != "XTAE"
+)
+NO_TRADE_SINCE_CLOSE_IDS = {
+    instrument_id
+    for instrument_id, instrument in load_fixture_instruments().items()
+    if instrument.extended_change_percent is None and instrument_id in US_FIXTURE_IDS
+}
+
+
+def _instruments_moved_by_ticks(scenario: FixtureScenario, tick_count: int) -> set[str]:
+    gateway = FixtureMarketDataGateway(scenario=scenario, tick_interval_seconds=0, random_seed=7)
+    subscription = gateway.open_subscription()
+    subscription.replace_instruments(US_FIXTURE_IDS)
+    moved_ids: set[str] = set()
+    for _ in range(tick_count):
+        moved_ids.update(quote.instrument_id for quote in gateway.publish_simulated_tick())
+    subscription.close()
+    return moved_ids
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [FixtureScenario.US_POST_MARKET, FixtureScenario.ISRAEL_MORNING, FixtureScenario.US_PRE_MARKET],
+)
+def test_instruments_without_an_after_hours_trade_do_not_tick_in_extended_hours(
+    scenario: FixtureScenario,
+) -> None:
+    """They stand for stocks nobody trades after hours; one tick would switch them to the
+    move since the close, and the state the page must show would vanish."""
+    assert NO_TRADE_SINCE_CLOSE_IDS  # the fixture data has some
+    moved_ids = _instruments_moved_by_ticks(scenario, tick_count=60)
+    assert moved_ids == set(US_FIXTURE_IDS) - NO_TRADE_SINCE_CLOSE_IDS
+
+
+def test_every_open_instrument_ticks_in_the_regular_session() -> None:
+    assert _instruments_moved_by_ticks(FixtureScenario.US_REGULAR, tick_count=60) == set(
+        US_FIXTURE_IDS
+    )
 
 
 def test_ticks_only_reach_subscriptions_watching_the_instrument() -> None:
