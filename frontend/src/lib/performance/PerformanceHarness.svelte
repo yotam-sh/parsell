@@ -101,10 +101,14 @@ harness builds; a normal production build does not contain it (vite.config.ts).
 		return summarize(durations);
 	}
 
-	/** Frame intervals while tiles glide after one remove and one re-add. */
+	/**
+	 * Frame intervals while tiles glide after one remove and one re-add, the cost of the change's
+	 * first frame (commit), and the cost of refitting labels once the glide ends (settle).
+	 */
 	async function measureRelayout(rounds: number) {
 		const frameIntervals: number[] = [];
 		const commitDurations: number[] = [];
+		const settleDurations: number[] = [];
 		const longAnimationFrames: number[] = [];
 		const observer =
 			typeof PerformanceObserver !== 'undefined' &&
@@ -136,7 +140,12 @@ harness builds; a normal production build does not contain it (vite.config.ts).
 					frameIntervals.push(frame - previousFrame);
 					previousFrame = frame;
 				}
+				// The glide is over: labels refit to the new sizes (deferred work, measured too).
+				const settleStartedAt = performance.now();
 				animateLayout = false;
+				flushSync();
+				boardElement?.getBoundingClientRect();
+				settleDurations.push(performance.now() - settleStartedAt);
 			}
 		}
 		observer?.disconnect();
@@ -144,6 +153,8 @@ harness builds; a normal production build does not contain it (vite.config.ts).
 		return {
 			...summary,
 			commit: summarize(commitDurations),
+			commitDurations,
+			settle: summarize(settleDurations),
 			framesOver20Milliseconds: frameIntervals.filter((interval) => interval > 20).length,
 			longAnimationFrames: longAnimationFrames.length,
 			longestAnimationFrame: Math.max(0, ...longAnimationFrames)

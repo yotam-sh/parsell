@@ -113,16 +113,23 @@ function clamp(value: number, minimum: number, maximum: number): number {
 export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 	const innerWidth = inputs.width - 2 * TILE_TEXT_PADDING_PX;
 	const innerHeight = inputs.height - 2 * TILE_TEXT_PADDING_PX;
-	const tickerFontPx = clamp(
-		Math.min(
-			innerWidth / Math.max(1, inputs.tickerLength * TICKER_CHARACTER_WIDTH_EM),
-			innerHeight * 0.36,
-			Math.sqrt(inputs.width * inputs.height) * 0.16
-		),
-		MINIMUM_TICKER_FONT_PX,
-		MAXIMUM_TICKER_FONT_PX
+	// Whole pixels, rounded down (never larger than what fits): after an add or remove most
+	// tiles change size only a little, so most keep their font sizes and their text is not laid
+	// out again, which keeps the re-layout within its frame budget (ADR 0005).
+	const tickerFontPx = Math.floor(
+		clamp(
+			Math.min(
+				innerWidth / Math.max(1, inputs.tickerLength * TICKER_CHARACTER_WIDTH_EM),
+				innerHeight * 0.36,
+				Math.sqrt(inputs.width * inputs.height) * 0.16
+			),
+			MINIMUM_TICKER_FONT_PX,
+			MAXIMUM_TICKER_FONT_PX
+		)
 	);
-	const detailFontPx = clamp(tickerFontPx * 0.72, MINIMUM_DETAIL_FONT_PX, MAXIMUM_DETAIL_FONT_PX);
+	const detailFontPx = Math.floor(
+		clamp(tickerFontPx * 0.72, MINIMUM_DETAIL_FONT_PX, MAXIMUM_DETAIL_FONT_PX)
+	);
 	const shorterSide = Math.min(inputs.width, inputs.height);
 	const statusCueFits = shorterSide >= MINIMUM_STATUS_CUE_TILE_SIDE_PX;
 	const fit: TileLabelFit = {
@@ -130,10 +137,12 @@ export function fitTileLabels(inputs: TileLabelInputs): TileLabelFit {
 		detailFontPx,
 		...NOTHING_FITS,
 		showStatusCue: inputs.hasStatusCue && statusCueFits,
-		statusCornerMarkPx: clamp(
-			shorterSide * STATUS_CORNER_MARK_SIDE_FRACTION,
-			MINIMUM_STATUS_CORNER_MARK_PX,
-			MAXIMUM_STATUS_CORNER_MARK_PX
+		statusCornerMarkPx: Math.floor(
+			clamp(
+				shorterSide * STATUS_CORNER_MARK_SIDE_FRACTION,
+				MINIMUM_STATUS_CORNER_MARK_PX,
+				MAXIMUM_STATUS_CORNER_MARK_PX
+			)
 		)
 	};
 

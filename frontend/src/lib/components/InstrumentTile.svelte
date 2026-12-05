@@ -123,8 +123,8 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	style:color={colors.textHex}
 	style:--status-badge-backing-color={colors.statusBadgeBackingHex}
 	style:--status-badge-text-color={colors.statusBadgeTextHex}
-	style:--ticker-font-size="{labelFit.tickerFontPx.toFixed(1)}px"
-	style:--detail-font-size="{labelFit.detailFontPx.toFixed(1)}px"
+	style:--ticker-font-size="{labelFit.tickerFontPx}px"
+	style:--detail-font-size="{labelFit.detailFontPx}px"
 	onpointerenter={(event) => {
 		if (tileElement) interactions.showDetails(profile.instrument_id, tileElement, pointerOf(event));
 	}}
@@ -160,7 +160,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		<span
 			class="status-cue status-cue-{statusCue}"
 			data-status-cue={statusCue}
-			style:--status-corner-mark-size="{labelFit.statusCornerMarkPx.toFixed(1)}px"
+			style:--status-corner-mark-size="{labelFit.statusCornerMarkPx}px"
 			aria-hidden="true"
 		></span>
 	{/if}
