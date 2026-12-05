@@ -193,12 +193,13 @@ describe('layoutTreemapTiles', () => {
 		]);
 	});
 
-	it('makes tile area proportional to market cap', () => {
+	it('makes tile area follow the square root of market cap plus the base share', () => {
 		const { tiles } = layoutTreemapTiles(mixedBoard, LAYOUT_OPTIONS);
 		const appleToMicrosoft =
 			areaOf(tileFor(tiles, 'XNAS:AAPL')) / areaOf(tileFor(tiles, 'XNAS:MSFT'));
-		// Area follows the square root of market cap: sqrt(4/3) is about 1.155. Gaps, headers and
-		// pixel rounding blur the ratio slightly; it must still hold closely.
+		// Weight is sqrt(cap) plus a base of 1/8 of the largest weight (Apple's 2e6 here):
+		// (2e6 + 2.5e5) / (1.732e6 + 2.5e5) is about 1.135. Gaps, headers and pixel rounding blur
+		// the ratio slightly; it must still hold closely.
 		expect(appleToMicrosoft).toBeGreaterThan(1.07);
 		expect(appleToMicrosoft).toBeLessThan(1.25);
 	});

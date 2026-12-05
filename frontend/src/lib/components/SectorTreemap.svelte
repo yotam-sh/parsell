@@ -77,6 +77,11 @@ opens the explanation, so it works by keyboard and touch (the legend explains it
 	 * existing tiles keep these sizes, so the change's first frame moves tiles without also
 	 * refitting every tile's text; the labels refit once, when the glide ends (ADR 0005 budget).
 	 * New tiles fit their own size at once. A plain variable, not state: it only remembers.
+	 *
+	 * The derived below writes it, which is safe: a plain variable has no readers to invalidate
+	 * (Svelte only forbids writing state in a derived), and the write is a pure function of the
+	 * same inputs (layout and animateLayout), so a rerun records the same sizes. An `$effect`
+	 * would record them only after the render, one frame too late for the next glide.
 	 */
 	let settledLabelSizes = new Map<string, { width: number; height: number }>();
 	const labelSizes = $derived.by(() => {
