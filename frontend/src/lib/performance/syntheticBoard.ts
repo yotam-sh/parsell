@@ -70,6 +70,8 @@ export function buildSyntheticBoard(instrumentCount: number, seed = 42): Synthet
 			baseline_close: baselineClose,
 			change_percent: ((lastPrice - baselineClose) / baselineClose) * 100,
 			regular_session_change_percent: ((lastPrice - baselineClose) / baselineClose) * 100,
+			// Regular or closed: both measure a regular session's move.
+			change_window: 'regular_session',
 			session,
 			freshness: isTelAviv ? 'delayed' : 'real_time',
 			delay_minutes: isTelAviv ? 15 : 0,

@@ -1,7 +1,11 @@
 import { render, screen } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import type { Quote } from '#lib/api/types.ts';
-import { InstrumentQuoteCell } from '#lib/live/instrumentQuoteStore.svelte.ts';
+import {
+	InstrumentQuoteCell,
+	InstrumentQuoteStore
+} from '#lib/live/instrumentQuoteStore.svelte.ts';
 import { PriceClock } from '#lib/live/priceClock.svelte.ts';
 import { buildProfile, buildQuote } from '#lib/testing/fixtures.ts';
 import InstrumentTile from './InstrumentTile.svelte';
@@ -56,7 +60,24 @@ const STATUS_CASES: {
 			priced_at: minutesAgo(600)
 		},
 		cue: null,
-		spokenStatus: /market closed, market closed, last close shown\.$/
+		spokenStatus: /market closed, market closed, last price shown\.$/
+	},
+	{
+		status: 'traded after hours',
+		quote: {
+			session: 'post_market',
+			change_window: 'since_regular_close',
+			priced_at: minutesAgo(2)
+		},
+		cue: null,
+		spokenStatus: /since the last regular close, .*, after hours, live price\.$/
+	},
+	{
+		status: 'no trade since the close',
+		// Priced at the close an hour ago: neither stale nor live.
+		quote: { session: 'post_market', change_window: 'regular_session', priced_at: minutesAgo(60) },
+		cue: null,
+		spokenStatus: /in the last regular session, .*, after hours, no trade since the close\.$/
 	}
 ];
 
@@ -126,5 +147,60 @@ describe('InstrumentTile status cue', () => {
 		expect(container.querySelector('.change')?.textContent?.trim()).toBe('+1.00%');
 		expect(container.querySelector('.status-badge')).toBeNull();
 		expect(container.querySelector('[data-status-cue="corner_mark"]')).not.toBeNull();
+	});
+});
+
+describe('InstrumentTile without a price', () => {
+	function renderUnpricedTile(store: InstrumentQuoteStore, width: number, height: number) {
+		store.markInstrumentsUnpriced([profile.instrument_id]);
+		const clock = new PriceClock();
+		clock.nowMilliseconds = NOW_MILLISECONDS;
+		return render(InstrumentTile, {
+			props: {
+				profile,
+				quoteCell: store.quoteCellFor(profile.instrument_id),
+				clock,
+				width,
+				height,
+				paletteName: 'blue_orange',
+				interactions: inertInteractions
+			}
+		});
+	}
+
+	it('keeps its tile, gray, with its ticker and "No price", and says so to screen readers', () => {
+		const { container } = renderUnpricedTile(new InstrumentQuoteStore(), 160, 110);
+		const tile = screen.getByRole('button', {
+			name: 'ESLT, Elbit Systems, no price right now.'
+		});
+		expect(tile.getAttribute('data-status')).toBe('unpriced');
+		// The gray comes from the app.css tokens, the same in both palettes, not from the scale.
+		expect(tile.style.backgroundColor).toBe('');
+		expect(container.querySelector('.ticker')?.textContent?.trim()).toBe('ESLT');
+		expect(container.querySelector('.change')?.textContent?.trim()).toBe('No price');
+		expect(container.querySelector('.price')).toBeNull();
+		expect(container.querySelector('[data-status-cue]')).toBeNull();
+	});
+
+	it('becomes an ordinary tile when an update brings its first quote', () => {
+		const store = new InstrumentQuoteStore();
+		const { container } = renderUnpricedTile(store, 160, 110);
+		store.applyQuoteReplacements([
+			{
+				quote: buildQuote({
+					instrument_id: profile.instrument_id,
+					currency_code: 'ILS',
+					last_price: 640.5,
+					change_percent: -0.8,
+					priced_at: minutesAgo(0.1)
+				}),
+				priceMove: null
+			}
+		]);
+		flushSync();
+		const tile = screen.getByRole('button', { name: /^ESLT, Elbit Systems, down 0\.80 percent/ });
+		expect(tile.getAttribute('data-status')).toBe('live');
+		expect(tile.style.backgroundColor).not.toBe('');
+		expect(container.querySelector('.change')?.textContent?.trim()).toBe('−0.80%');
 	});
 });

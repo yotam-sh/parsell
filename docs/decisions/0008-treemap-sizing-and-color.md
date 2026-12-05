@@ -230,3 +230,57 @@ these values. Unit tests still sweep every fill for 4.5:1.
   beside its ticker when there is no room for a second line. Price and name are drawn a step
   smaller than the change (never below 11 px). Sector headers are 14 px; a name with no short
   form that does not fit is written at 12 px instead of being cut with an ellipsis.
+
+## Amendment (2026-12-05): known stocks without a price, and no trade since the close
+
+The decision stands. The API now tells apart what it could not before
+([API contract](../api/contract.md#live-quotes-websocket-apilive)): the live snapshot lists
+known instruments without a price right now (`unpriced_instrument_ids`) separately from
+identifiers it does not know, and each quote states what its change measures
+(`change_window`, [market sessions](../domain/market-sessions.md#change--and-its-baseline)).
+
+**A gray "No price" tile (owner decision, 2026-12-05).** In live mode every Tel Aviv stock will
+be known but unpriced until a compliant source exists ([ADR 0012](0012-free-tier-source-matrix.md)).
+Such a stock keeps its place and its normal size (its profile, and so its market cap, is
+known) and is drawn as a neutral gray tile with its ticker and "No price":
+
+- **The gray** is OKLCH (0.48, 0.006, 260), the UI's faint cool tint, as the
+  `--unpriced-tile-background-color` token in `frontend/src/app.css`, with text in
+  `--unpriced-tile-text-color` (6.2:1). It is 0.156 in OKLab from the flat-move neutral and
+  0.187 from the dimmed one, above the 0.15 that the dataviz method takes as a clear
+  difference; both are pure lightness differences, so every color-vision deficiency keeps
+  them. It does not depend on the palette, so it is the same in the color-blind mode. Because
+  the scale passes through every lightness near the gray, small colored moves come closer
+  (at least 0.09; about 0.07 to 0.08 under simulated color-vision deficiency): there the
+  difference is carried by the tile's "No price", the board note and the accessible name.
+  Unit tests hold all three floors and the text contrast.
+- **On the tile**, "No price" takes the change's place and follows the same label priority:
+  on a tile too small for it only the ticker (or nothing) shows. The accessible name is
+  "TEVA, Teva Pharmaceutical Industries, no price right now."
+- **The details card** shows a "No price" pill in the tile's gray and says: "Parsell has no
+  price for this stock right now. Its tile keeps its place and size, and shows the price as
+  soon as one arrives."
+- **A note above the board** names the stocks without prices: "No Tel Aviv prices right now:
+  TEVA, NICE and ESLT." when every shown stock of a market lacks one, otherwise "No price right
+  now for TEVA.", followed by "Their tiles stay in place until prices arrive." It says "right
+  now", never "yet", because the frontend does not know the reason, and is announced politely
+  to screen readers.
+- **The legend leaves it out**: the gray is not a value on the color scale.
+- Sector headers average only the tiles with a price; the heading's session chips name only
+  markets with a quote, so a market with no prices at all has no chip (the note covers it).
+- A later `updates` message with a quote turns the tile into an ordinary one. A later snapshot
+  that lists a shown stock as unpriced turns it gray again: the snapshot is the server's
+  current word for its watch set.
+- Unknown identifiers keep [ADR 0007](0007-routes-guest-board-and-visibility.md)'s treatment
+  (hidden for this visit, kept on the saved board, "Remove from board" offered).
+
+**No trade since the close (frontend engineer, within the amendment of 2026-12-04).** A
+pre-market, after-hours or overnight quote whose `change_window` is `regular_session` has not
+traded since the regular close. Its price status is "No trade since the close": never stale
+(its price is the close by design), and with no tile cue of its own, like a closed market,
+because the dimmed fill and the session icon already say main hours are off and the color is
+the last session's move, as decided on 2026-12-04. The details card and the accessible name
+say it. A delayed source keeps its corner mark and "Delayed" badge; an end-of-day source stays
+"End of day". The change is worded from `change_window`: "since the previous close" (regular
+session), "in the last regular session" (closed, or no trade since the close), "since the last
+regular close" (after an extended-hours trade).

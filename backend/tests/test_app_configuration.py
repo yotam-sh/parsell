@@ -4,6 +4,7 @@ import logging
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from parsell.app import FIXTURE_MODE_WARNING, create_app
 from parsell.config import DataMode, Settings
@@ -45,3 +46,25 @@ def test_api_keys_never_appear_in_reprs_or_dumps(monkeypatch: pytest.MonkeyPatch
     assert settings.finnhub_api_key.get_secret_value() == "sample-secret-value"
     for rendering in (repr(settings), str(settings.model_dump()), settings.model_dump_json()):
         assert "sample-secret-value" not in rendering
+
+
+def test_markets_without_prices_are_read_comma_separated(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PARSELL_FIXTURE_MARKETS_WITHOUT_PRICES", "XTAE, xnas,")
+    settings = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    assert settings.fixture_markets_without_prices == frozenset({"XTAE", "XNAS"})
+
+
+def test_every_market_is_priced_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PARSELL_FIXTURE_MARKETS_WITHOUT_PRICES", raising=False)
+    settings = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    assert settings.fixture_markets_without_prices == frozenset()
+
+
+def test_unknown_market_without_prices_stops_the_app_at_startup(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A typo must not silently leave every market priced. OOTC is a real MIC the session
+    calendar deliberately does not know (market-sessions.md)."""
+    monkeypatch.setenv("PARSELL_FIXTURE_MARKETS_WITHOUT_PRICES", "XTAE,OOTC")
+    with pytest.raises(ValidationError, match="Unknown market identifier codes OOTC"):
+        Settings(_env_file=None)  # pyright: ignore[reportCallIssue]

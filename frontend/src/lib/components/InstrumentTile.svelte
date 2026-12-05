@@ -11,6 +11,9 @@ What it shows, honestly:
   stale, a corner mark when delayed or end-of-day by design. A status badge spells it out when
   it fits, and the tile's accessible name always says it.
 - Ticker, change, price and name as space allows; tiny tiles show details on hover or focus.
+- A known stock the server has no price for keeps its place and size as a gray tile (tokens
+  `--unpriced-tile-*` in app.css) with its ticker and "No price"; its first quote turns it into
+  an ordinary tile (ADR 0008, amendment of 2026-12-05).
 - A brief flash when its price moves: a ring in a light step of the move's hue (never over the
   text), and the change slides in from the direction of the move. With reduced motion only the
   ring's color fade remains (`data-motion="reduced"`).
@@ -31,10 +34,12 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	import { choosePriceStatusCue, classifyPriceStatus } from '#lib/quotes/classifyPriceStatus.ts';
 	import {
 		buildTileAccessibleLabel,
+		buildUnpricedTileAccessibleLabel,
 		describePriceStatusBadge,
 		describeSessionIcon,
 		formatChangePercent,
-		formatPrice
+		formatPrice,
+		NO_PRICE_TILE_TEXT
 	} from '#lib/quotes/describeQuote.ts';
 	import { fitTileLabels } from '#lib/treemap/fitTileLabels.ts';
 	import SessionIcon from './SessionIcon.svelte';
@@ -54,20 +59,32 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	let { profile, quoteCell, clock, width, height, paletteName, interactions }: Props = $props();
 
 	const quote = $derived(quoteCell.quote);
+	/** Known, but the server has no price for it right now: a gray "No price" tile. */
+	const isUnpriced = $derived(!quote && quoteCell.isUnpriced);
 	const priceStatus = $derived(
 		quote ? classifyPriceStatus(quote, clock.nowMilliseconds) : undefined
 	);
 	// Plain strings from here on: a clock tick that leaves them unchanged touches no DOM.
-	const statusKind = $derived(priceStatus?.kind ?? 'awaiting');
+	const statusKind = $derived(priceStatus?.kind ?? (isUnpriced ? 'unpriced' : 'awaiting'));
 	const statusBadgeText = $derived(priceStatus ? describePriceStatusBadge(priceStatus) : null);
 	const statusCue = $derived(priceStatus ? choosePriceStatusCue(priceStatus) : null);
-	const accessibleLabel = $derived(buildTileAccessibleLabel(profile, quote, priceStatus));
-	const changeText = $derived(quote ? formatChangePercent(quote.change_percent) : '');
+	const accessibleLabel = $derived(
+		isUnpriced
+			? buildUnpricedTileAccessibleLabel(profile)
+			: buildTileAccessibleLabel(profile, quote, priceStatus)
+	);
+	/** The change, or "No price" in its place on an unpriced tile. */
+	const changeText = $derived(
+		quote ? formatChangePercent(quote.change_percent) : isUnpriced ? NO_PRICE_TILE_TEXT : ''
+	);
 	const priceText = $derived(quote ? formatPrice(quote.last_price, quote.currency_code) : '');
+	/** `null` for an unpriced tile: its gray and its text come from app.css tokens instead. */
 	const colors = $derived(
 		quote
 			? resolveTileColors(quote.change_percent, quote.session, paletteName)
-			: AWAITING_PRICE_TILE_COLORS
+			: isUnpriced
+				? null
+				: AWAITING_PRICE_TILE_COLORS
 	);
 	const hasSessionIcon = $derived(quote ? describeSessionIcon(quote.session) !== null : false);
 	const labelFit = $derived(
@@ -76,6 +93,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 			height,
 			tickerLength: profile.ticker.length,
 			changeTextLength: changeText.length,
+			changeIsWords: isUnpriced,
 			priceTextLength: priceText.length,
 			statusBadgeLength: statusBadgeText?.length ?? 0,
 			hasSessionIcon,
@@ -112,17 +130,17 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	class:compact={isCompact}
 	data-instrument-id={profile.instrument_id}
 	data-status={statusKind}
-	data-session={quote?.session ?? 'awaiting'}
+	data-session={quote?.session ?? 'unknown'}
 	data-motion={motionAllowed ? 'full' : 'reduced'}
-	data-text-tone={colors.textTone}
+	data-text-tone={colors?.textTone ?? 'light'}
 	aria-label={accessibleLabel}
 	aria-describedby={isDescribed ? interactions.tooltipElementId : undefined}
 	aria-haspopup="dialog"
 	aria-expanded={isMenuOpen}
-	style:background-color={colors.fillHex}
-	style:color={colors.textHex}
-	style:--status-badge-backing-color={colors.statusBadgeBackingHex}
-	style:--status-badge-text-color={colors.statusBadgeTextHex}
+	style:background-color={colors?.fillHex}
+	style:color={colors?.textHex}
+	style:--status-badge-backing-color={colors?.statusBadgeBackingHex}
+	style:--status-badge-text-color={colors?.statusBadgeTextHex}
 	style:--ticker-font-size="{labelFit.tickerFontPx}px"
 	style:--detail-font-size="{labelFit.detailFontPx}px"
 	onpointerenter={(event) => {
@@ -179,6 +197,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 					<!-- Re-created on every change, so its arrival animation replays (CSS only: cheap). -->
 					<span
 						class="change"
+						class:no-price={isUnpriced}
 						class:arrived-moving-up={motionAllowed && recentPriceMove?.direction === 'up'}
 						class:arrived-moving-down={motionAllowed && recentPriceMove?.direction === 'down'}
 					>
@@ -189,7 +208,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 			{#if labelFit.showStatusBadge && statusBadgeText}
 				<span class="status-badge status-{statusKind}">{statusBadgeText}</span>
 			{/if}
-			{#if labelFit.showPrice}
+			{#if labelFit.showPrice && priceText}
 				<span class="price">{priceText}</span>
 			{/if}
 			{#if labelFit.showName}
@@ -240,6 +259,16 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 
 	.instrument-tile.compact {
 		border-radius: 3px;
+	}
+
+	/*
+	 * Known, but no price right now: the gray from app.css, the same in both palettes. Its text
+	 * tokens are checked for 4.5:1 by uiColorTokens.test.ts, which also checks that the gray
+	 * stays clearly apart from the flat-move neutral, the dimmed one and every move's color.
+	 */
+	.instrument-tile[data-status='unpriced'] {
+		background-color: var(--unpriced-tile-background-color);
+		color: var(--unpriced-tile-text-color);
 	}
 
 	.instrument-tile:hover {
@@ -305,6 +334,11 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	 */
 	.change {
 		font-weight: 600;
+	}
+
+	/* "No price" is a statement, not a number: a lighter weight than a change. */
+	.change.no-price {
+		font-weight: 500;
 	}
 
 	.price,

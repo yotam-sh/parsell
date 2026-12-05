@@ -8,6 +8,7 @@ type Schemas = components['schemas'];
 
 export type Board = Schemas['Board'];
 export type BoardView = Schemas['BoardView'];
+export type ChangeWindow = Schemas['ChangeWindow'];
 export type DataMode = Schemas['DataMode'];
 export type Freshness = Schemas['Freshness'];
 export type HealthStatus = Schemas['HealthStatus'];

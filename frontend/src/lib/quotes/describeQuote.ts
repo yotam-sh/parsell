@@ -94,23 +94,31 @@ export function describeSessionIcon(session: TradingSession): string | null {
 	}
 }
 
-/** What the change is measured from, per session (docs/domain/market-sessions.md). */
-export function describeChangeBaseline(session: TradingSession): string {
-	switch (session) {
-		case 'regular':
-			return 'since the previous close';
-		case 'closed':
-			return 'in the last regular session';
-		default:
-			return 'since the last regular close';
-	}
+/**
+ * What the change measures, worded from the quote's `change_window` (never from `session`
+ * alone, docs/domain/market-sessions.md "Change % and its baseline"):
+ *
+ * - `regular_session` during the regular session: the day's move, "since the previous close".
+ * - `regular_session` in any other session (closed, or extended hours with no trade since the
+ *   close): the last regular session's move, "in the last regular session".
+ * - `since_regular_close`: the move since the most recent regular close, "since the last
+ *   regular close".
+ */
+export function describeChangeBaseline(quote: Pick<Quote, 'change_window' | 'session'>): string {
+	if (quote.change_window === 'since_regular_close') return 'since the last regular close';
+	return quote.session === 'regular' ? 'since the previous close' : 'in the last regular session';
 }
 
-/** Short text for the tile badge, or `null` when the tile needs none (live, closed). */
+/**
+ * Short text for the tile badge, or `null` when the tile needs none (live, closed, and no trade
+ * since the close from a real-time source).
+ */
 export function describePriceStatusBadge(status: PriceStatus): string | null {
 	switch (status.kind) {
 		case 'delayed':
 			return `Delayed ${status.delayMinutes}m`;
+		case 'no_trade_since_close':
+			return status.delayMinutes > 0 ? `Delayed ${status.delayMinutes}m` : null;
 		case 'end_of_day':
 			return 'End of day';
 		case 'stale':
@@ -136,9 +144,25 @@ export function describePriceStatus(status: PriceStatus): string {
 				: `Stale: no new price for ${quietFor}`;
 		}
 		case 'market_closed':
-			return 'Market closed, last close shown';
+			// "Last price", not "last close": a delayed source's last price can still predate
+			// the closing auction's print for a few minutes after a market closes.
+			return 'Market closed, last price shown';
+		case 'no_trade_since_close':
+			return status.delayMinutes > 0
+				? `No trade since the close (source delays ${status.delayMinutes} min)`
+				: 'No trade since the close';
 	}
 }
+
+/**
+ * What a known instrument without a price says (ADR 0008, amendment of 2026-12-05): the tile's
+ * line in place of the change, and the details card's explanation. Worded so it stays true
+ * whatever the reason (a market without a price source yet, a provider gap, sample data that
+ * withholds a market).
+ */
+export const NO_PRICE_TILE_TEXT = 'No price';
+export const NO_PRICE_EXPLANATION =
+	'Parsell has no price for this stock right now. Its tile keeps its place and size, and shows the price as soon as one arrives.';
 
 /** The ticker part of `MIC:TICKER`. */
 export function tickerOf(instrumentId: string): string {
@@ -160,10 +184,20 @@ export function buildTileAccessibleLabel(
 		[
 			profile.ticker,
 			profile.name,
-			`${describeChangePercentInWords(quote.change_percent)} ${describeChangeBaseline(quote.session)}`,
+			`${describeChangePercentInWords(quote.change_percent)} ${describeChangeBaseline(quote)}`,
 			formatPrice(quote.last_price, quote.currency_code),
 			describeSession(quote.session).toLowerCase(),
 			describePriceStatus(status).toLowerCase()
 		].join(', ') + '.'
 	);
+}
+
+/**
+ * The accessible name of a known instrument's tile when the server has no price for it:
+ * `TEVA, Teva Pharmaceutical Industries, no price right now.`
+ */
+export function buildUnpricedTileAccessibleLabel(
+	profile: Pick<InstrumentProfile, 'ticker' | 'name'>
+): string {
+	return `${profile.ticker}, ${profile.name}, no price right now.`;
 }

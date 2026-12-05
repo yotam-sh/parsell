@@ -42,6 +42,7 @@ harness builds; a normal production build does not contain it (vite.config.ts).
 		reduceLiveServerMessage(quoteStore.storedQuotes, {
 			type: 'snapshot',
 			quotes: syntheticBoard.quotes,
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: []
 		}).replacements
 	);

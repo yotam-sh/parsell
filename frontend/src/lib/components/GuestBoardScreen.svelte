@@ -10,6 +10,10 @@ add-stock flow can be tested without a server.
 Notices stay until dismissed or replaced (no time limit, WCAG 2.2.1) and are announced in a
 live region. After a removal, Control+Z (Command+Z on a Mac) or the notice's Undo button puts
 the stock back.
+
+Known stocks the server has no price for stay on the board as gray "No price" tiles, and a note
+above the board names them; identifiers the server does not know are hidden for this visit,
+with a notice offering to remove them (docs/api/contract.md, snapshot lists).
 -->
 <script lang="ts">
 	import { flushSync, onMount, tick } from 'svelte';
@@ -40,6 +44,7 @@ the stock back.
 	} from '#lib/motion/boardMotion.ts';
 	import { ViewerPreferences } from '#lib/preferences/viewerPreferences.svelte.ts';
 	import { describeSession, tickerOf } from '#lib/quotes/describeQuote.ts';
+	import { describeUnpricedInstruments } from '#lib/quotes/describeUnpricedInstruments.ts';
 	import { summarizeMarketSessions } from '#lib/quotes/summarizeMarketSessions.ts';
 	import { resolveTileAreaWeights } from '#lib/treemap/layoutTreemapTiles.ts';
 	import AddInstrumentDialog from './AddInstrumentDialog.svelte';
@@ -147,6 +152,10 @@ the stock back.
 			}))
 		);
 	});
+	/** The note above the board naming shown stocks without a price, or `null`. */
+	const unpricedInstrumentsNote = $derived(
+		describeUnpricedInstruments(board.profiles, quoteStore.unpricedInstrumentIds)
+	);
 	const describedProfile = $derived(
 		describedInstrumentId ? profilesById.get(describedInstrumentId) : undefined
 	);
@@ -216,6 +225,7 @@ the stock back.
 		const startedAt = performance.now();
 		const effect = reduceLiveServerMessage(quoteStore.storedQuotes, message);
 		quoteStore.applyQuoteReplacements(effect.replacements);
+		quoteStore.markInstrumentsUnpriced(effect.unpricedInstrumentIds);
 		// Apply the DOM changes now, so the measure below covers the whole tick.
 		flushSync();
 		// Only the latest measure is kept, so a long session does not grow the timeline;
@@ -244,11 +254,16 @@ the stock back.
 	}
 
 	let treemapVisibleMarked = false;
-	/** Record when the board first shows every tile with a price (ADR 0005 budget). */
+	/**
+	 * Record when the board first shows every tile in its settled state: with its price, or
+	 * saying "No price" when the server has none (ADR 0005 budget).
+	 */
 	function markTreemapVisibleWhenReady() {
 		if (treemapVisibleMarked || board.loadState !== 'ready' || board.profiles.length === 0) return;
-		if (!board.instrumentIds.every((instrumentId) => quoteStore.storedQuotes.has(instrumentId)))
-			return;
+		const isSettled = (instrumentId: InstrumentId) =>
+			quoteStore.storedQuotes.has(instrumentId) ||
+			quoteStore.unpricedInstrumentIds.has(instrumentId);
+		if (!board.instrumentIds.every(isSettled)) return;
 		treemapVisibleMarked = true;
 		void tick().then(() =>
 			requestAnimationFrame(() => {
@@ -262,16 +277,17 @@ the stock back.
 	}
 
 	/**
-	 * Instruments the server has nothing for right now are hidden for this visit, never removed
-	 * for the guest: a provider gap looks the same as an unknown instrument (README, "Unknown
-	 * instruments"). The guest may remove them explicitly.
+	 * Identifiers the server does not know (no profile, or listed as unknown by the live stream)
+	 * are hidden for this visit, never removed for the guest: an identifier can come back, for
+	 * example after a data-source fix (README, "Unknown instruments"). The guest may remove them
+	 * explicitly. Known stocks without a price are not hidden: they stay as "No price" tiles.
 	 */
 	function noticeHiddenInstruments(instrumentIds: readonly string[]) {
 		const tickers = instrumentIds.map(tickerOf).join(', ');
 		const message =
 			instrumentIds.length === 1
-				? `No prices are available for ${tickers} right now. It is hidden for this visit and stays on your board.`
-				: `No prices are available for ${tickers} right now. They are hidden for this visit and stay on your board.`;
+				? `Parsell no longer recognizes ${tickers} (it may have been delisted or renamed). It is hidden for this visit and stays on your board.`
+				: `Parsell no longer recognizes ${tickers} (they may have been delisted or renamed). They are hidden for this visit and stay on your board.`;
 		showNotice(message, {
 			label: 'Remove from board',
 			run: () => {
@@ -661,6 +677,19 @@ the stock back.
 				</fieldset>
 			</div>
 		</div>
+
+		<!-- Names the stocks without a price, whose tiles are gray; announced when it appears.
+		     The live region stays rendered while empty: one that enters the accessibility tree
+		     together with its content is often not announced (NVDA with Chrome, for example). -->
+		<p class="unpriced-note" aria-live="polite" aria-atomic="true">
+			{#if unpricedInstrumentsNote}
+				<span class="unpriced-swatch" aria-hidden="true"></span>
+				<span>
+					<span class="unpriced-headline">{unpricedInstrumentsNote.headline}</span>
+					<span class="unpriced-detail">{unpricedInstrumentsNote.detail}</span>
+				</span>
+			{/if}
+		</p>
 
 		<!-- The tray: the board's recessed surface inside the card, so tiles stand out from it. -->
 		<div class="board-tray">
@@ -1142,6 +1171,39 @@ the stock back.
 		outline-offset: 1px;
 	}
 
+	/* A quiet line above the board, with a swatch of the gray "No price" tile it explains. */
+	.unpriced-note {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		margin: 0 0 0.5rem;
+		padding: 0 0.25rem;
+		font-size: 0.8125rem;
+		line-height: 1.4;
+		color: var(--text-muted-color);
+	}
+
+	/* Empty, it takes no space but stays rendered, so its first content is announced. */
+	.unpriced-note:empty {
+		margin: 0;
+	}
+
+	/* A miniature gray tile: wider than tall, filled, without an outline, and level with the
+	   first line, so it reads as a sample of the tiles rather than as a checkbox to tick. */
+	.unpriced-swatch {
+		flex: none;
+		align-self: flex-start;
+		width: 1.1rem;
+		height: 0.75rem;
+		margin-top: calc((1lh - 0.75rem) / 2);
+		border-radius: 3px;
+		background: var(--unpriced-tile-background-color);
+	}
+
+	.unpriced-headline {
+		color: var(--text-color);
+	}
+
 	.board-message button {
 		padding: 0.4rem 0.75rem;
 		border: 1px solid var(--control-border-color);
@@ -1434,6 +1496,17 @@ the stock back.
 		.board-card-footer {
 			order: 2;
 			padding-inline: 0.25rem;
+		}
+
+		/* Above the board, under the toolbar; the second sentence waits for wider screens. */
+		.unpriced-note {
+			order: 0;
+			margin-bottom: 0.375rem;
+			font-size: 0.75rem;
+		}
+
+		.unpriced-detail {
+			display: none;
 		}
 
 		.board-description {

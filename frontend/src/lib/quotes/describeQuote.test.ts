@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildProfile, buildQuote } from '#lib/testing/fixtures.ts';
 import {
 	buildTileAccessibleLabel,
+	describeChangeBaseline,
 	describePriceStatus,
 	describePriceStatusBadge,
 	describeSessionIcon,
@@ -51,6 +52,17 @@ describe('status and session wording', () => {
 		);
 	});
 
+	it('says when there has been no trade since the close, without calling it stale', () => {
+		const untraded = { kind: 'no_trade_since_close', delayMinutes: 0 } as const;
+		expect(describePriceStatus(untraded)).toBe('No trade since the close');
+		expect(describePriceStatusBadge(untraded)).toBeNull();
+		const untradedFromDelayedSource = { kind: 'no_trade_since_close', delayMinutes: 15 } as const;
+		expect(describePriceStatus(untradedFromDelayedSource)).toBe(
+			'No trade since the close (source delays 15 min)'
+		);
+		expect(describePriceStatusBadge(untradedFromDelayedSource)).toBe('Delayed 15m');
+	});
+
 	it('says how stale a stale price is', () => {
 		expect(describePriceStatus({ kind: 'stale', ageSeconds: 12 * 60, delayMinutes: 0 })).toBe(
 			'Stale: no new price for 12 min'
@@ -87,6 +99,23 @@ describe('status and session wording', () => {
 		);
 	});
 
+	it('names a tile with no trade since the close by its last session and its status', () => {
+		const label = buildTileAccessibleLabel(
+			buildProfile({ instrument_id: 'XNAS:AVGO', name: 'Broadcom Inc.' }),
+			buildQuote({
+				instrument_id: 'XNAS:AVGO',
+				last_price: 341.2,
+				change_percent: -1.85,
+				change_window: 'regular_session',
+				session: 'post_market'
+			}),
+			{ kind: 'no_trade_since_close', delayMinutes: 0 }
+		);
+		expect(label).toBe(
+			'AVGO, Broadcom Inc., down 1.85 percent in the last regular session, $341.20, after hours, no trade since the close.'
+		);
+	});
+
 	it('takes the ticker from an instrument id', () => {
 		expect(tickerOf('XNYS:BRK.B')).toBe('BRK.B');
 	});
@@ -96,9 +125,36 @@ describe('status and session wording', () => {
 			describePriceStatus({ kind: 'live' }),
 			describePriceStatus({ kind: 'market_closed' }),
 			describePriceStatus({ kind: 'end_of_day' }),
-			describePriceStatus({ kind: 'delayed', delayMinutes: 15 })
+			describePriceStatus({ kind: 'delayed', delayMinutes: 15 }),
+			describePriceStatus({ kind: 'no_trade_since_close', delayMinutes: 15 }),
+			describeChangeBaseline({ change_window: 'since_regular_close', session: 'overnight' })
 		].join(' ');
 		expect(wording).not.toContain('—');
+	});
+});
+
+describe('describeChangeBaseline', () => {
+	it("words the day's move in the regular session", () => {
+		expect(describeChangeBaseline({ change_window: 'regular_session', session: 'regular' })).toBe(
+			'since the previous close'
+		);
+	});
+
+	it("words the last regular session's move in every other session", () => {
+		// Closed, or extended hours before the first trade since the close.
+		for (const session of ['closed', 'pre_market', 'post_market', 'overnight'] as const) {
+			expect(describeChangeBaseline({ change_window: 'regular_session', session })).toBe(
+				'in the last regular session'
+			);
+		}
+	});
+
+	it('words the move since the last regular close once an extended-hours trade arrives', () => {
+		for (const session of ['pre_market', 'post_market', 'overnight'] as const) {
+			expect(describeChangeBaseline({ change_window: 'since_regular_close', session })).toBe(
+				'since the last regular close'
+			);
+		}
 	});
 });
 

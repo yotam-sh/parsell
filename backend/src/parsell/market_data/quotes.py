@@ -49,6 +49,27 @@ class Freshness(StrEnum):
     END_OF_DAY = "end_of_day"
 
 
+class ChangeWindow(StrEnum):
+    """What span of trading ``change_percent`` measures, so the UI can word the move.
+
+    - ``regular_session``: a regular session's move. During that session it is the current
+      one (from the close before it to the latest price); otherwise it is the most recent
+      one, either because the market is closed or because the instrument has not traded
+      since that session's close during pre-market, post-market or overnight hours. In
+      extended hours this value therefore means "no trade since the close", which is
+      normal for thinly traded stocks and is not a sign of stale data. ``baseline_close``
+      is the close before that session.
+    - ``since_regular_close``: the move since the most recent regular close, from trades
+      after it. Only during pre-market, post-market or overnight sessions;
+      ``baseline_close`` is that close.
+
+    The rule is in docs/domain/market-sessions.md ("Change % and its baseline").
+    """
+
+    REGULAR_SESSION = "regular_session"
+    SINCE_REGULAR_CLOSE = "since_regular_close"
+
+
 def percent_change(from_price: float, to_price: float) -> float:
     """Percentage change from ``from_price`` to ``to_price``, rounded to 4 decimals."""
     return round((to_price - from_price) / from_price * 100, 4)
@@ -65,12 +86,19 @@ class Quote(ParsellModel):
     """ISO 4217 currency of ``last_price`` and ``baseline_close``."""
 
     baseline_close: float = Field(gt=0)
-    """The close that ``change_percent`` is measured from; chosen per session as defined
-    in docs/domain/market-sessions.md."""
+    """The close that ``change_percent`` is measured from; ``change_window`` says which
+    one (rules in docs/domain/market-sessions.md)."""
+
+    change_window: ChangeWindow
+    """What ``change_percent`` measures: a regular session's move, or the move since the
+    most recent regular close (extended hours only). Word the change from this field;
+    ``regular_session`` during extended hours means the instrument has not traded since
+    the close, which is not staleness."""
 
     regular_session_change_percent: float
     """Move of the current or most recent regular session, shown in tooltips next to an
-    extended-hours move."""
+    extended-hours move. Equals ``change_percent`` when ``change_window`` is
+    ``regular_session``."""
 
     session: TradingSession
     freshness: Freshness
@@ -96,4 +124,22 @@ class Quote(ParsellModel):
             raise ValueError("A real-time quote cannot have a delay.")
         if self.freshness is Freshness.DELAYED and self.delay_minutes == 0:
             raise ValueError("A delayed quote must state its delay in minutes.")
+        return self
+
+    @model_validator(mode="after")
+    def _change_window_matches_session(self) -> Self:
+        """Reject a move since the close outside extended hours.
+
+        In the regular session the tile shows the day's move, and in a closed market the
+        last regular session's move (market-sessions.md), so ``since_regular_close`` there
+        would mislabel what the color means.
+        """
+        if (
+            self.change_window is ChangeWindow.SINCE_REGULAR_CLOSE
+            and self.session not in EXTENDED_HOURS_SESSIONS
+        ):
+            raise ValueError(
+                "A quote can measure its change since the regular close only during "
+                f"pre-market, post-market or overnight hours, not in session {self.session}."
+            )
         return self

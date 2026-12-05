@@ -11,8 +11,9 @@ from starlette.testclient import WebSocketTestSession
 
 from parsell.api.live import BINARY_FRAME_EXPLANATION, MAX_WATCHED_INSTRUMENTS_PER_CONNECTION
 from parsell.app import create_app
-from parsell.market_data.fixtures.gateway import FixtureMarketDataGateway
+from parsell.market_data.fixtures.gateway import FixtureMarketDataGateway, load_fixture_instruments
 from parsell.market_data.fixtures.scenarios import FixtureScenario
+from parsell.market_data.gateway import QuoteLookup
 from parsell.market_data.quotes import Quote, TradingSession
 from tests.support import TestClientFactory, make_test_settings
 
@@ -25,7 +26,50 @@ def test_watch_returns_snapshot_and_names_unknown_instruments(client: TestClient
         snapshot = live_socket.receive_json()
     assert snapshot["type"] == "snapshot"
     assert [quote["instrument_id"] for quote in snapshot["quotes"]] == ["XNAS:AAPL", "XTAE:TEVA"]
+    assert snapshot["unpriced_instrument_ids"] == []
     assert snapshot["unknown_instrument_ids"] == ["XNAS:ZZZZ"]
+
+
+def test_snapshot_separates_priced_unpriced_and_unknown_instruments(
+    open_client: TestClientFactory,
+) -> None:
+    """With Tel Aviv set to have no prices (M2's state until a compliant source exists), a
+    known Tel Aviv stock is unpriced, while an unknown ticker on that market stays unknown."""
+    client = open_client(markets_without_prices=frozenset({"XTAE"}))
+    watched_ids = [
+        "XTAE:TEVA",
+        "XNAS:AAPL",
+        "XNAS:ZZZZ",
+        "XTAE:TEVA",
+        "XTAE:ZZZZ",
+        "XNAS:AAPL",
+        "XTAE:LUMI",
+        "XNAS:ZZZZ",
+    ]
+    with client.websocket_connect("/api/live") as live_socket:
+        live_socket.send_json({"type": "watch", "instrument_ids": watched_ids})
+        snapshot = live_socket.receive_json()
+    assert [quote["instrument_id"] for quote in snapshot["quotes"]] == ["XNAS:AAPL"]
+    assert snapshot["unpriced_instrument_ids"] == ["XTAE:TEVA", "XTAE:LUMI"]
+    assert snapshot["unknown_instrument_ids"] == ["XNAS:ZZZZ", "XTAE:ZZZZ"]
+
+
+@pytest.mark.parametrize("scenario", [FixtureScenario.ISRAEL_MORNING, FixtureScenario.US_REGULAR])
+def test_unpriced_instruments_never_tick(scenario: FixtureScenario) -> None:
+    """Even while their market is open (Tel Aviv trades in the Israel morning)."""
+    gateway = FixtureMarketDataGateway(
+        scenario=scenario,
+        tick_interval_seconds=0,
+        random_seed=7,
+        markets_without_prices=frozenset({"XTAE"}),
+    )
+    subscription = gateway.open_subscription()
+    subscription.replace_instruments(["XTAE:TEVA", "XTAE:LUMI", "XNAS:AAPL"])
+    moved_ids = {
+        quote.instrument_id for _ in range(30) for quote in gateway.publish_simulated_tick()
+    }
+    subscription.close()
+    assert moved_ids == {"XNAS:AAPL"}
 
 
 def test_each_watch_replaces_the_previous_set(client: TestClient) -> None:
@@ -79,6 +123,47 @@ def test_closed_markets_do_not_tick() -> None:
     subscription.close()
 
 
+US_FIXTURE_IDS = sorted(
+    instrument_id for instrument_id in load_fixture_instruments() if instrument_id[:4] != "XTAE"
+)
+NO_TRADE_SINCE_CLOSE_IDS = {
+    instrument_id
+    for instrument_id, instrument in load_fixture_instruments().items()
+    if instrument.extended_change_percent is None and instrument_id in US_FIXTURE_IDS
+}
+
+
+def _instruments_moved_by_ticks(scenario: FixtureScenario, tick_count: int) -> set[str]:
+    gateway = FixtureMarketDataGateway(scenario=scenario, tick_interval_seconds=0, random_seed=7)
+    subscription = gateway.open_subscription()
+    subscription.replace_instruments(US_FIXTURE_IDS)
+    moved_ids: set[str] = set()
+    for _ in range(tick_count):
+        moved_ids.update(quote.instrument_id for quote in gateway.publish_simulated_tick())
+    subscription.close()
+    return moved_ids
+
+
+@pytest.mark.parametrize(
+    "scenario",
+    [FixtureScenario.US_POST_MARKET, FixtureScenario.ISRAEL_MORNING, FixtureScenario.US_PRE_MARKET],
+)
+def test_instruments_without_an_after_hours_trade_do_not_tick_in_extended_hours(
+    scenario: FixtureScenario,
+) -> None:
+    """They stand for stocks nobody trades after hours; one tick would switch them to the
+    move since the close, and the state the page must show would vanish."""
+    assert NO_TRADE_SINCE_CLOSE_IDS  # the fixture data has some
+    moved_ids = _instruments_moved_by_ticks(scenario, tick_count=60)
+    assert moved_ids == set(US_FIXTURE_IDS) - NO_TRADE_SINCE_CLOSE_IDS
+
+
+def test_every_open_instrument_ticks_in_the_regular_session() -> None:
+    assert _instruments_moved_by_ticks(FixtureScenario.US_REGULAR, tick_count=60) == set(
+        US_FIXTURE_IDS
+    )
+
+
 def test_ticks_only_reach_subscriptions_watching_the_instrument() -> None:
     gateway = FixtureMarketDataGateway(
         scenario=FixtureScenario.US_REGULAR, tick_interval_seconds=0, random_seed=7
@@ -113,10 +198,10 @@ class _SlowSnapshotGateway(FixtureMarketDataGateway):
     snapshot or a stale snapshot could overwrite a newer price.
     """
 
-    async def fetch_latest_quotes(self, instrument_ids: Sequence[str]) -> list[Quote]:
-        latest_quotes = await super().fetch_latest_quotes(instrument_ids)
+    async def fetch_latest_quotes(self, instrument_ids: Sequence[str]) -> QuoteLookup:
+        quote_lookup = await super().fetch_latest_quotes(instrument_ids)
         await asyncio.sleep(0.05)
-        return latest_quotes
+        return quote_lookup
 
 
 def _receive_messages(live_socket: WebSocketTestSession, count: int) -> list[dict[str, Any]]:
@@ -182,7 +267,7 @@ def test_subscription_keeps_only_the_latest_quote_per_instrument() -> None:
     )
     subscription = gateway.open_subscription()
     subscription.replace_instruments(["XNAS:AAPL"])
-    [apple_quote] = asyncio.run(gateway.fetch_latest_quotes(["XNAS:AAPL"]))
+    [apple_quote] = asyncio.run(gateway.fetch_latest_quotes(["XNAS:AAPL"])).quotes
     older_quote = apple_quote.model_copy(update={"last_price": 100.0})
     newer_quote = apple_quote.model_copy(update={"last_price": 101.0})
     subscription.offer(older_quote)

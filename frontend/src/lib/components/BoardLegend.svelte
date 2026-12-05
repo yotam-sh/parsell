@@ -2,7 +2,9 @@
 @component
 The key to the board, in the board card's footer: the color scale, what dimming and the session
 icons mean, the status cues (corner mark, dashed edge) and the sector "*". Colors are sampled
-from the same scale as tiles. Which markets are open is said in the board's heading.
+from the same scale as tiles. Which markets are open is said in the board's heading. The gray
+"No price" tile is deliberately absent: it is not a value on the scale, and the note above the
+board explains it whenever such tiles are shown.
 -->
 <script lang="ts">
 	import {
@@ -84,9 +86,12 @@ from the same scale as tiles. Which markets are open is said in the board's head
 		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 	}
 
+	/* Shaped like a miniature tile (wider than tall), like the board note's gray swatch, so
+	   it reads as a sample of the tiles rather than as a checkbox. The faint outline stays:
+	   the dimmed fill is dark and would otherwise sink into the card. */
 	.dimmed-swatch {
-		width: 0.8rem;
-		height: 0.8rem;
+		width: 1.1rem;
+		height: 0.75rem;
 		border-radius: 3px;
 		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
 	}

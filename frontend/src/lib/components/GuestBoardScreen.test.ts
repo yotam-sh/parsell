@@ -117,6 +117,7 @@ describe('GuestBoardScreen', () => {
 				buildQuote({ instrument_id: 'XNAS:AAPL', session: 'post_market' }),
 				buildQuote({ instrument_id: 'XTAE:TEVA', session: 'post_market' })
 			],
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: []
 		});
 		const heading = screen.getByRole('region', { name: 'Example board' });
@@ -215,6 +216,7 @@ describe('GuestBoardScreen', () => {
 		fake.sendFromServer({
 			type: 'snapshot',
 			quotes: [buildQuote({ instrument_id: 'XNAS:AAPL', source_provider: 'fixtures' })],
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: []
 		});
 		expect(await screen.findByText('Sample data, not real prices.')).toBeTruthy();
@@ -257,10 +259,11 @@ describe('GuestBoardScreen', () => {
 		fake.sendFromServer({
 			type: 'snapshot',
 			quotes: [buildQuote({ instrument_id: 'XNAS:AAPL' })],
+			unpriced_instrument_ids: [],
 			unknown_instrument_ids: ['XTAE:TEVA']
 		});
 		const hiddenMessage =
-			'No prices are available for TEVA right now. It is hidden for this visit and stays on your board.';
+			'Parsell no longer recognizes TEVA (it may have been delisted or renamed). It is hidden for this visit and stays on your board.';
 		expect(await screen.findByText(hiddenMessage)).toBeTruthy();
 		await waitFor(() => expect(fake.watchedLists.at(-1)).toEqual(['XNAS:AAPL']));
 		expect(screen.getByText('2 of 25 stocks, 1 hidden for now')).toBeTruthy();
@@ -280,6 +283,47 @@ describe('GuestBoardScreen', () => {
 	describe('with tiles laid out', () => {
 		// jsdom has no layout: give the board area a size so the views render tiles.
 		afterEach(() => vi.restoreAllMocks());
+
+		it('keeps unpriced stocks as "No price" tiles while hiding unknown ones', async () => {
+			vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);
+			vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(500);
+			const fake = createFakeDependencies({
+				savedInstrumentIds: ['XNAS:AAPL', 'XTAE:TEVA', 'XNAS:NVDA']
+			});
+			render(GuestBoardScreen, { props: { dependencies: fake.dependencies } });
+			await screen.findByRole('button', { name: /^AAPL,/ });
+			fake.sendFromServer({
+				type: 'snapshot',
+				quotes: [buildQuote({ instrument_id: 'XNAS:AAPL' })],
+				unpriced_instrument_ids: ['XTAE:TEVA'],
+				unknown_instrument_ids: ['XNAS:NVDA']
+			});
+
+			// The unknown one is hidden for this visit, with the notice; the unpriced one stays.
+			expect(await screen.findByText(/^Parsell no longer recognizes NVDA/)).toBeTruthy();
+			await waitFor(() => expect(fake.watchedLists.at(-1)).toEqual(['XNAS:AAPL', 'XTAE:TEVA']));
+			expect(screen.queryByRole('button', { name: /^NVDA,/ })).toBeNull();
+			expect(
+				screen.getByRole('button', {
+					name: 'TEVA, Teva Pharmaceutical Industries, no price right now.'
+				})
+			).toBeTruthy();
+			expect(screen.getByText('3 of 25 stocks, 1 hidden for now')).toBeTruthy();
+			expect(screen.getByText('No Tel Aviv prices right now: TEVA.')).toBeTruthy();
+			expect(fake.savedBoard()?.instrumentIds).toEqual(['XNAS:AAPL', 'XTAE:TEVA', 'XNAS:NVDA']);
+
+			// A later update with a price turns the gray tile into an ordinary one.
+			fake.sendFromServer({
+				type: 'updates',
+				quotes: [buildQuote({ instrument_id: 'XTAE:TEVA', change_percent: -1.35 })]
+			});
+			expect(
+				await screen.findByRole('button', {
+					name: /^TEVA, Teva Pharmaceutical Industries, down 1\.35 percent/
+				})
+			).toBeTruthy();
+			expect(screen.queryByText('No Tel Aviv prices right now: TEVA.')).toBeNull();
+		});
 
 		it('puts a deleted tile back with Control+Z, announced in the live region', async () => {
 			vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(800);

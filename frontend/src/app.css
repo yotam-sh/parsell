@@ -54,6 +54,17 @@
 	--session-open-color: #4cc38a;
 	--session-extended-color: #e2bf76;
 	--session-closed-color: #8e929a;
+	/*
+	 * A known stock without a price (ADR 0008, amendment of 2026-12-05): a mid gray, OKLCH
+	 * (0.48, 0.006, 260), with the UI's faint cool tint so it does not read brownish. Lighter
+	 * than the flat-move neutral (0.325) and the dimmed one (0.294) by at least 0.15 in OKLab,
+	 * the dataviz method's floor for a clear difference (pure lightness, so it holds for every
+	 * color-vision deficiency), and still below a full-strength move (0.53), so it does not
+	 * outshine the colors. Palette-independent, so it is the same in the color-blind mode. The
+	 * tile's text, the details card's "No price" pill and the board note's swatch use these.
+	 */
+	--unpriced-tile-background-color: #5c5e61;
+	--unpriced-tile-text-color: #fafafa;
 
 	--radius-small: 6px;
 	--radius-medium: 10px;

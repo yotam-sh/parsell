@@ -3,7 +3,9 @@
  * rules are unit-tested without a socket (docs/api/contract.md):
  *
  * - `snapshot` and `updates` are applied the same way: replace the stored quote per instrument.
- * - A snapshot also lists `unknown_instrument_ids`, which the page removes from its board.
+ * - A snapshot puts every watched instrument in exactly one of three lists: `quotes`,
+ *   `unpriced_instrument_ids` (known, but no price right now: the page keeps the tile and says
+ *   there is no price) and `unknown_instrument_ids` (the page hides them for this visit).
  * - `error` means the server could not use the last client message; the connection stays open.
  */
 import type { InstrumentId, LiveServerMessage, Quote } from '#lib/api/types.ts';
@@ -18,8 +20,13 @@ export interface QuoteReplacement {
 	priceMove: PriceMoveDirection | null;
 }
 
+/** What one server message changes on the page. */
 export interface LiveMessageEffect {
+	/** New quotes, one per instrument. */
 	replacements: QuoteReplacement[];
+	/** Known instruments with no price right now (snapshot only): keep their tiles, gray. */
+	unpricedInstrumentIds: InstrumentId[];
+	/** Identifiers the server does not know (snapshot only): hidden for this visit. */
 	unknownInstrumentIds: InstrumentId[];
 	serverErrorMessage: string | null;
 }
@@ -59,7 +66,12 @@ export function reduceLiveServerMessage(
 	message: LiveServerMessage
 ): LiveMessageEffect {
 	if (message.type === 'error') {
-		return { replacements: [], unknownInstrumentIds: [], serverErrorMessage: message.message };
+		return {
+			replacements: [],
+			unpricedInstrumentIds: [],
+			unknownInstrumentIds: [],
+			serverErrorMessage: message.message
+		};
 	}
 	// Latest per instrument wins within one message, and each replacement compares against
 	// the quote before it, so a batch is equivalent to applying its quotes one by one.
@@ -73,9 +85,11 @@ export function reduceLiveServerMessage(
 			priceMove: comparePrices(previousQuote?.last_price, quote.last_price)
 		});
 	}
+	const isSnapshot = message.type === 'snapshot';
 	return {
 		replacements: [...replacementsByInstrument.values()],
-		unknownInstrumentIds: message.type === 'snapshot' ? message.unknown_instrument_ids : [],
+		unpricedInstrumentIds: isSnapshot ? message.unpriced_instrument_ids : [],
+		unknownInstrumentIds: isSnapshot ? message.unknown_instrument_ids : [],
 		serverErrorMessage: null
 	};
 }

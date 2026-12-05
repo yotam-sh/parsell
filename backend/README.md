@@ -14,6 +14,7 @@ API contract: [docs/api/contract.md](../docs/api/contract.md).
 | `src/parsell/models.py` | `ParsellModel`, the base for every model that crosses the API |
 | `src/parsell/market_data/` | Instruments, quotes, the `MarketDataGateway` seam, and providers |
 | `src/parsell/market_data/session_calendar.py` | `SessionCalendar`: which session each market is in, the most recent regular close, the next session change ([market sessions](../docs/domain/market-sessions.md#the-session-calendar)) |
+| `src/parsell/market_data/change_baseline.py` | `quote_after_trade`: the change-% baseline rule applied to each trade, shared by fixture ticks and the live quote service ([market sessions](../docs/domain/market-sessions.md#change--and-its-baseline)) |
 | `src/parsell/market_data/session_calendar.toml` | Hours, holidays and shortened days per market, each with its source; updated every November ([ADR 0013](../docs/decisions/0013-session-calendar-data.md)) |
 | `src/parsell/market_data/session_calendar_data.py` | Schema and load-time checks for the calendar data file |
 | `src/parsell/market_data/fixtures/` | Sample data and simulated ticks for development, tests and screenshots; each scenario is a fixed instant whose sessions come from the session calendar |
@@ -68,7 +69,21 @@ PARSELL_DATA_MODE=fixtures PARSELL_FIXTURE_SCENARIO=us_post_market \
 ```
 
 Scenarios: `israel_morning`, `us_pre_market`, `us_regular`, `us_post_market`, `weekend`
-(what each one means: [contract](../docs/api/contract.md#fixture-mode)).
+(what each one means: [contract](../docs/api/contract.md#fixture-mode)). The three
+extended-hours scenarios show some US stocks with no trade since the close beside ones that
+traded.
+
+Preview a market without a price source, as live mode will show Tel Aviv until a compliant
+source exists ([ADR 0012](../docs/decisions/0012-free-tier-source-matrix.md)): its
+instruments stay searchable but the live snapshot lists them as unpriced.
+
+```sh
+PARSELL_DATA_MODE=fixtures PARSELL_FIXTURE_MARKETS_WITHOUT_PRICES=XTAE \
+  uv run uvicorn parsell.app:create_app --factory
+```
+
+The value is a comma-separated list of MICs (default empty); an unknown MIC stops the app at
+startup.
 
 ## Check
 

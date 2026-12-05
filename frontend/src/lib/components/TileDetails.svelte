@@ -1,9 +1,11 @@
 <!--
 @component
 Everything known about one tile's price (ADR 0008 tooltip), as a small card: ticker, name,
-exchange and sector; the price with currency and the change with its baseline; the
-regular-session move during extended hours; session, how current the price is, its age, its
-source, and whether the tile's size is estimated.
+exchange and sector; the price with currency and the change with what it measures (worded from
+the quote's `change_window`); the regular-session move beside an after-hours move; session, how
+current the price is (including "No trade since the close"), its age, its source, and whether
+the tile's size is estimated. For a known stock without a price: a "No price" pill in the gray
+tile's colors and what that means (ADR 0008, amendment of 2026-12-05).
 -->
 <script lang="ts">
 	import type { InstrumentProfile } from '#lib/api/types.ts';
@@ -18,7 +20,9 @@ source, and whether the tile's size is estimated.
 		formatChangePercent,
 		formatMarketCapUsd,
 		formatPrice,
-		formatPriceAge
+		formatPriceAge,
+		NO_PRICE_EXPLANATION,
+		NO_PRICE_TILE_TEXT
 	} from '#lib/quotes/describeQuote.ts';
 	import { sectorGroupNameFor } from '#lib/treemap/layoutTreemapTiles.ts';
 	import SessionIcon from './SessionIcon.svelte';
@@ -38,11 +42,6 @@ source, and whether the tile's size is estimated.
 	const quote = $derived(quoteCell.quote);
 	const priceStatus = $derived(
 		quote ? classifyPriceStatus(quote, clock.nowMilliseconds) : undefined
-	);
-	const isExtendedHours = $derived(
-		quote?.session === 'pre_market' ||
-			quote?.session === 'post_market' ||
-			quote?.session === 'overnight'
 	);
 	const pricedAtTime = $derived(
 		quote
@@ -75,16 +74,18 @@ source, and whether the tile's size is estimated.
 			>
 				{formatChangePercent(quote.change_percent)}
 			</span>
-			<span class="details-baseline">{describeChangeBaseline(quote.session)}</span>
+			<span class="details-baseline">{describeChangeBaseline(quote)}</span>
 		</div>
 		<dl>
-			{#if isExtendedHours}
+			{#if quote.change_window === 'since_regular_close'}
+				<!-- Both moves (ADR 0008). Without a trade since the close they are the same move. -->
 				<dt>Regular session</dt>
 				<dd class="numeric">{formatChangePercent(quote.regular_session_change_percent)}</dd>
 			{/if}
 			<dt>Session</dt>
 			<dd class="with-icon">
-				<SessionIcon session={quote.session} />
+				<!-- The words name the session; the icon repeats them, so it is not announced twice. -->
+				<SessionIcon session={quote.session} decorative />
 				{describeSession(quote.session)}
 			</dd>
 			<dt>Status</dt>
@@ -98,20 +99,32 @@ source, and whether the tile's size is estimated.
 				{quote.source_provider === 'fixtures' ? 'Sample data (fixtures)' : quote.source_provider}
 			</dd>
 			<dt>Size</dt>
-			<dd>
-				{#if sizeEstimated}
-					Estimated: market cap unknown, shown at the board's median size
-				{:else if profile.market_cap_usd !== null}
-					Market cap {formatMarketCapUsd(profile.market_cap_usd)}
-				{:else}
-					Equal tiles
-				{/if}
-			</dd>
+			<dd>{@render sizeDescription()}</dd>
+		</dl>
+	{:else if quoteCell.isUnpriced}
+		<div class="details-quote">
+			<!-- The gray of the tile, so the card and the tile read as one. -->
+			<span class="details-no-price">{NO_PRICE_TILE_TEXT}</span>
+			<span class="details-baseline">{NO_PRICE_EXPLANATION}</span>
+		</div>
+		<dl>
+			<dt>Size</dt>
+			<dd>{@render sizeDescription()}</dd>
 		</dl>
 	{:else}
 		<p class="details-waiting">Waiting for the first price.</p>
 	{/if}
 </div>
+
+{#snippet sizeDescription()}
+	{#if sizeEstimated}
+		Estimated: market cap unknown, shown at the board's median size
+	{:else if profile.market_cap_usd !== null}
+		Market cap {formatMarketCapUsd(profile.market_cap_usd)}
+	{:else}
+		Equal tiles
+	{/if}
+{/snippet}
 
 <style>
 	.tile-details {
@@ -178,6 +191,23 @@ source, and whether the tile's size is estimated.
 	.details-baseline {
 		flex-basis: 100%;
 		font-size: 0.75rem;
+	}
+
+	/* The unpriced tile's gray and text tokens (4.5:1 checked by uiColorTokens.test.ts). */
+	.details-no-price {
+		padding: 0.15rem 0.6rem;
+		border-radius: 999px;
+		background: var(--unpriced-tile-background-color);
+		color: var(--unpriced-tile-text-color);
+		font-size: 0.875rem;
+		font-weight: 600;
+		box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08);
+	}
+
+	/* The explanation is a sentence, not a caption: room for two lines under the pill. */
+	.details-no-price + .details-baseline {
+		max-width: 17rem;
+		font-size: 0.8125rem;
 	}
 
 	dl {
