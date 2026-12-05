@@ -11,6 +11,10 @@ dependencies = [
     "httpx2>=2.17",
     "pydantic>=2.12",
     "pydantic-settings>=2.11",
+    # The IANA time zone database for zoneinfo (session calendar, ADR 0013). Windows has
+    # no system copy, and slim or distroless container images may lack one; zoneinfo
+    # prefers a system copy where it exists and falls back to this package.
+    "tzdata>=2026.1",
     # Plain uvicorn plus an explicit WebSocket library, instead of uvicorn[standard]:
     # fewer native extensions to compile, and the speed difference is irrelevant at
     # Parsell's scale (ADR 0004).

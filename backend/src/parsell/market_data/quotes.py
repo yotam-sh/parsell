@@ -18,7 +18,14 @@ from parsell.models import ParsellModel
 
 
 class TradingSession(StrEnum):
-    """The trading period a price comes from, per the instrument's own exchange."""
+    """The session the instrument's market is in now, when the quote is served.
+
+    Not the session the latest price came from: at 03:00 New York a US quote says
+    ``OVERNIGHT`` even if its price was set at 16:00, and ``priced_at`` shows how old that
+    price is (decided 2026-12-04, docs/domain/market-sessions.md). So a quote can change
+    only its session when a boundary passes without a trade. The session calendar
+    (``parsell.market_data.session_calendar``) decides which session applies.
+    """
 
     PRE_MARKET = "pre_market"
     REGULAR = "regular"

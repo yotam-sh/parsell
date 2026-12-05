@@ -1,0 +1,235 @@
+# Session calendar data for Parsell's SessionCalendar.
+#
+# Session rules: docs/domain/market-sessions.md. Why this file exists (rather than a calendar
+# library) and the yearly update procedure: docs/decisions/0013-session-calendar-data.md.
+#
+# Rules for editing:
+# - Every weekly schedule, holiday and shortened day names a source below. A source records
+#   the page's URL and the day it was checked; add a new source when you check a page again.
+# - Never add a date you could not verify against its source. If a year is not published yet,
+#   leave covered_through where it is: the calendar refuses to answer past it instead of
+#   guessing, and a test fails 60 days before it is reached.
+# - Times are wall-clock times in the market's time zone (HH:MM:SS, TOML local times).
+#   A session's end is exclusive: at exactly ends_at the next session (or CLOSED) applies.
+# - CLOSED is never listed: any instant outside every listed session is CLOSED.
+#
+# The file is validated when loaded (parsell.market_data.session_calendar_data): unknown
+# sources or day hours, overlapping sessions, duplicate dates, dates outside the coverage,
+# and holidays on weekdays that never trade are all rejected.
+
+schema_version = 1
+
+[sources.nyse-holidays-2026-12-05]
+url = "https://www.nyse.com/markets/hours-calendars"
+checked_on = 2026-12-05
+covers = "NYSE Group holidays and 13:00 early closes for 2026, 2027 and 2028; on early-close days the late sessions of NYSE Arca, NYSE American, NYSE National and NYSE Texas close at 17:00."
+
+[sources.nyse-extended-hours-faq-2026-12-05]
+url = "https://www.nyse.com/publicdocs/nyse/NYSE_Extended_Hours_Trading_FAQ.pdf"
+checked_on = 2026-12-05
+covers = "Extended-hours FAQ v5.0, November 2026: Early 04:00-09:30, Core 09:30-16:00, Late 16:00-20:00, Overnight from the previous evening to 04:00; Late Session through 17:00 on Thursday 24 December 2026 (early close); overnight resumes after Christmas on Sunday 27 December and after MLK Day on Monday 18 January 2027, with none on Sunday 17 January 2027."
+
+[sources.blue-ocean-faq-2026-12-03]
+url = "https://blueocean-tech.io/faq/"
+checked_on = 2026-12-03
+covers = "BOATS trades 20:00 to 04:00 New York time, Sunday to Thursday evenings, only when the trade reporting facility opens the next morning (checked in the M1 spike, docs/domain/market-sessions.md)."
+
+[sources.tase-trading-and-vacation-schedule-2026-12-05]
+url = "https://www.tase.co.il/en/content/knowledge_center/trading_vacation_schedule"
+checked_on = 2026-12-05
+covers = "Shares trading hours from January 2026 (Monday to Thursday closing auction 17:24-17:25, Friday 13:44-13:45, interim days of Passover and Sukkot 14:24-14:25 except on Fridays); trading Monday to Friday as of 4 January 2026; vacation schedules for 2025, 2026, 2027 and 2028."
+
+[sources.tase-support-trading-hours-2026-12-05]
+url = "https://www.tase.co.il/en/support-page?subcategory=51f0208b-d729-4362-a854-d8fed9aba379"
+checked_on = 2026-12-05
+covers = "Hours before the switch to Monday-to-Friday trading: Sunday 09:25-15:50, Monday to Thursday 09:25-17:25 (pre-opening to the end of the closing auction)."
+
+[sources.fese-trading-hours-2025-2026-12-05]
+url = "https://www.fese.eu/app/uploads/2024/07/trading-hours-2025-1.pdf"
+checked_on = 2026-12-05
+covers = "FESE trading hours 2025, Tel Aviv: opening auction 09:59-10:00, closing auction 17:24-17:25, on Sunday 15:49-15:50."
+
+# -----------------------------------------------------------------------------------------
+# United States: one schedule for every US equity venue (decided 2026-12-04).
+#
+# The MICs are the ones Finnhub's US symbol list reports for exchange listings (measured
+# 2026-12-03 in docs/research/2026-12-free-source-evaluation.md), checked against ISO 10383
+# on 2026-12-05: XNYS, XNAS, TXSE and IEXG are operating MICs; ARCX and XASE are segments of
+# XNYS, and BATS a segment of XCBO, but each is a distinct listing exchange. OOTC (FINRA's
+# "Other OTC") is deliberately absent: OTC securities are not NMS securities, so they have no
+# overnight session on BOATS or NYSE Arca and would need their own schedule.
+# -----------------------------------------------------------------------------------------
+[markets.us_equities]
+name = "US equities"
+time_zone = "America/New_York"
+market_identifier_codes = ["XNYS", "XNAS", "ARCX", "XASE", "BATS", "IEXG", "TXSE"]
+covered_from = 2026-01-01
+covered_through = 2028-12-31
+
+holidays = [
+    { day = 2026-01-01, name = "New Year's Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-01-19, name = "Martin Luther King, Jr. Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-02-16, name = "Washington's Birthday", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-04-03, name = "Good Friday", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-05-25, name = "Memorial Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-06-19, name = "Juneteenth National Independence Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-07-03, name = "Independence Day (observed)", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-09-07, name = "Labor Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-11-26, name = "Thanksgiving Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-12-25, name = "Christmas Day", source = "nyse-holidays-2026-12-05" },
+
+    { day = 2027-01-01, name = "New Year's Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-01-18, name = "Martin Luther King, Jr. Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-02-15, name = "Washington's Birthday", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-03-26, name = "Good Friday", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-05-31, name = "Memorial Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-06-18, name = "Juneteenth National Independence Day (observed)", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-07-05, name = "Independence Day (observed)", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-09-06, name = "Labor Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-11-25, name = "Thanksgiving Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-12-24, name = "Christmas Day (observed)", source = "nyse-holidays-2026-12-05" },
+
+    # 2028: New Year's Day falls on Saturday 1 January and NYSE observes no holiday for it.
+    { day = 2028-01-17, name = "Martin Luther King, Jr. Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-02-21, name = "Washington's Birthday", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-04-14, name = "Good Friday", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-05-29, name = "Memorial Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-06-19, name = "Juneteenth National Independence Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-07-04, name = "Independence Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-09-04, name = "Labor Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-11-23, name = "Thanksgiving Day", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-12-25, name = "Christmas Day", source = "nyse-holidays-2026-12-05" },
+]
+
+shortened_days = [
+    { day = 2026-11-27, name = "Day after Thanksgiving", day_hours = "early_close", source = "nyse-holidays-2026-12-05" },
+    { day = 2026-12-24, name = "Christmas Eve", day_hours = "early_close", source = "nyse-holidays-2026-12-05" },
+    { day = 2027-11-26, name = "Day after Thanksgiving", day_hours = "early_close", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-07-03, name = "Day before Independence Day", day_hours = "early_close", source = "nyse-holidays-2026-12-05" },
+    { day = 2028-11-24, name = "Day after Thanksgiving", day_hours = "early_close", source = "nyse-holidays-2026-12-05" },
+]
+
+# The overnight session belongs to the trading day that follows it, so it is part of that
+# day's hours: a trading day's overnight runs only if the day itself trades (no Friday or
+# holiday-eve overnight; a Sunday or holiday evening overnight when the next day trades).
+# The exchanges' 20:00 to 21:00 pause stays OVERNIGHT because the ATSs trade through it.
+[markets.us_equities.day_hours.full_day]
+sessions = [
+    { session = "overnight", starts_on_previous_day = true, starts_at = 20:00:00, ends_at = 04:00:00 },
+    { session = "pre_market", starts_at = 04:00:00, ends_at = 09:30:00 },
+    { session = "regular", starts_at = 09:30:00, ends_at = 16:00:00 },
+    { session = "post_market", starts_at = 16:00:00, ends_at = 20:00:00 },
+]
+
+# Regular ends at 13:00 and the late session at 17:00; the market is then CLOSED until an
+# overnight session starts at 20:00, if the next day trades.
+[markets.us_equities.day_hours.early_close]
+sessions = [
+    { session = "overnight", starts_on_previous_day = true, starts_at = 20:00:00, ends_at = 04:00:00 },
+    { session = "pre_market", starts_at = 04:00:00, ends_at = 09:30:00 },
+    { session = "regular", starts_at = 09:30:00, ends_at = 13:00:00 },
+    { session = "post_market", starts_at = 13:00:00, ends_at = 17:00:00 },
+]
+
+[[markets.us_equities.weekly_schedules]]
+effective_from = 2026-01-01
+day_hours_by_weekday = { monday = "full_day", tuesday = "full_day", wednesday = "full_day", thursday = "full_day", friday = "full_day" }
+sources = ["nyse-extended-hours-faq-2026-12-05", "blue-ocean-faq-2026-12-03"]
+
+# -----------------------------------------------------------------------------------------
+# Tel Aviv Stock Exchange. REGULAR runs from the group A opening auction (09:59) to the end
+# of the closing auction (decided 2026-12-04); TASE has no retail extended sessions.
+#
+# TASE closes on holiday eves rather than shortening them, and closes on a Friday before a
+# Sunday that is a holiday eve or a public holiday; both appear below as published. Rows of
+# TASE's table that fall on a Sunday from 2026 on (for example Jewish New Year II on
+# 13 September 2026) concern settlement only and are left out, because nothing trades on a
+# Sunday any more. Covered from November 2025 so the January 2026 switch can be tested; the
+# 2025 table has no entries after 14 October.
+#
+# 2028 is published, but its table does not list Friday 14 April 2028 as closed, although
+# Sunday 16 April 2028 is the eve of Passover II and TASE's own note closes such Fridays.
+# Coverage therefore stops at the end of 2027 until TASE resolves that (ADR 0013).
+# -----------------------------------------------------------------------------------------
+[markets.tel_aviv]
+name = "Tel Aviv Stock Exchange"
+time_zone = "Asia/Jerusalem"
+market_identifier_codes = ["XTAE"]
+covered_from = 2025-11-01
+covered_through = 2027-12-31
+
+holidays = [
+    { day = 2026-03-03, name = "Purim", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-04-01, name = "Passover Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-04-02, name = "Passover", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-04-07, name = "Passover II Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-04-08, name = "Passover II", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-04-21, name = "Memorial Day", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-04-22, name = "Independence Day", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-05-21, name = "Shavuot Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-05-22, name = "Shavuot", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-07-23, name = "Fast Day (Tisha B'Av)", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-09-11, name = "Jewish New Year Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-09-18, name = "Friday before Yom Kippur Eve (Sunday 20 September)", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-09-21, name = "Yom Kippur", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-09-25, name = "Sukkoth Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-10-02, name = "Simchat Tora Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-10-27, name = "Knesset Election Day", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+
+    { day = 2027-03-23, name = "Purim", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-04-21, name = "Passover Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-04-22, name = "Passover", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-04-27, name = "Passover II Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-04-28, name = "Passover II", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-05-11, name = "Memorial Day", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-05-12, name = "Independence Day", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-06-10, name = "Shavuot Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-06-11, name = "Shavuot", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-08-12, name = "Fast Day (Tisha B'Av)", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-01, name = "Jewish New Year Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-08, name = "Friday before Yom Kippur Eve (Sunday 10 October)", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-11, name = "Yom Kippur", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-15, name = "Sukkoth Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-22, name = "Simchat Tora Eve", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+]
+
+# Interim days of Passover and Sukkot close at 14:25, except on Fridays, which keep Friday
+# hours (TASE's example: Friday 3 April 2026).
+shortened_days = [
+    { day = 2026-04-06, name = "Passover interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-09-28, name = "Sukkoth interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-09-29, name = "Sukkoth interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-09-30, name = "Sukkoth interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2026-10-01, name = "Sukkoth interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+
+    { day = 2027-04-26, name = "Passover interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-18, name = "Sukkoth interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-19, name = "Sukkoth interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-20, name = "Sukkoth interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+    { day = 2027-10-21, name = "Sukkoth interim day", day_hours = "interim_holiday", source = "tase-trading-and-vacation-schedule-2026-12-05" },
+]
+
+[markets.tel_aviv.day_hours.monday_to_thursday]
+sessions = [{ session = "regular", starts_at = 09:59:00, ends_at = 17:25:00 }]
+
+[markets.tel_aviv.day_hours.friday]
+sessions = [{ session = "regular", starts_at = 09:59:00, ends_at = 13:45:00 }]
+
+[markets.tel_aviv.day_hours.interim_holiday]
+sessions = [{ session = "regular", starts_at = 09:59:00, ends_at = 14:25:00 }]
+
+# Before 2026 TASE traded Sunday to Thursday, with a shorter Sunday.
+[markets.tel_aviv.day_hours.sunday_before_2026]
+sessions = [{ session = "regular", starts_at = 09:59:00, ends_at = 15:50:00 }]
+
+[[markets.tel_aviv.weekly_schedules]]
+effective_from = 2025-11-01
+day_hours_by_weekday = { sunday = "sunday_before_2026", monday = "monday_to_thursday", tuesday = "monday_to_thursday", wednesday = "monday_to_thursday", thursday = "monday_to_thursday" }
+sources = ["fese-trading-hours-2025-2026-12-05", "tase-support-trading-hours-2026-12-05"]
+
+# "As of January 4th, 2026, the trading on TASE takes place Monday to Friday": Sunday
+# 4 January was the first day without trading, Monday 5 January the first Monday session.
+[[markets.tel_aviv.weekly_schedules]]
+effective_from = 2026-01-04
+day_hours_by_weekday = { monday = "monday_to_thursday", tuesday = "monday_to_thursday", wednesday = "monday_to_thursday", thursday = "monday_to_thursday", friday = "friday" }
+sources = ["tase-trading-and-vacation-schedule-2026-12-05"]
