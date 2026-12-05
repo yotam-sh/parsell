@@ -24,6 +24,14 @@ const SURFACES = [
 	'control-selected-background-color'
 ];
 const TEXT_ON_EVERY_SURFACE = ['text-color', 'text-muted-color', 'text-subtle-color', 'link-color'];
+/**
+ * Session marks (the chips' dots, rings and icons) are graphics, so WCAG 1.4.11 asks 3:1. They
+ * sit on the card surface (closed chip) or on an 8% tint of their own color over the page (open
+ * and extended chips), which stays darker than the card; checking every solid surface, the
+ * raised ones included, covers both.
+ */
+const SESSION_MARKS = ['session-open-color', 'session-extended-color', 'session-closed-color'];
+const MINIMUM_NON_TEXT_CONTRAST_RATIO = 3;
 
 describe('UI color tokens (app.css)', () => {
 	const tokens = readHexTokens();
@@ -40,6 +48,17 @@ describe('UI color tokens (app.css)', () => {
 					measureHexContrastRatio(hexOf(text), hexOf(surface)),
 					`--${text} on --${surface}`
 				).toBeGreaterThanOrEqual(MINIMUM_TEXT_CONTRAST_RATIO);
+			}
+		}
+	});
+
+	it('keep every session mark at 3:1 or more on every surface', () => {
+		for (const mark of SESSION_MARKS) {
+			for (const surface of SURFACES) {
+				expect(
+					measureHexContrastRatio(hexOf(mark), hexOf(surface)),
+					`--${mark} on --${surface}`
+				).toBeGreaterThanOrEqual(MINIMUM_NON_TEXT_CONTRAST_RATIO);
 			}
 		}
 	});
