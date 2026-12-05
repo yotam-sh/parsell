@@ -9,7 +9,9 @@ import {
 	isOffHoursSession,
 	LIGHT_TEXT_COLOR,
 	MINIMUM_TEXT_CONTRAST_RATIO,
+	measureOklabDistance,
 	BOARD_BACKGROUND_COLOR,
+	CARD_SURFACE_COLOR,
 	NEUTRAL_CHANGE_TEXT_HEX,
 	pickReadableTextColor,
 	RAISED_SURFACE_COLOR,
@@ -44,15 +46,24 @@ describe('oklchColor', () => {
 });
 
 describe('colorForChangePercent', () => {
-	it.each(PALETTE_NAMES)('is a gray neutral at 0%% (%s)', (paletteName) => {
-		expect(colorForChangePercent(0, paletteName).chroma).toBe(0);
+	it.each(PALETTE_NAMES)('is a nearly achromatic neutral at 0%% (%s)', (paletteName) => {
+		expect(colorForChangePercent(0, paletteName).chroma).toBeLessThan(0.01);
 	});
 
-	it.each(PALETTE_NAMES)('uses one hue for losses and another for gains (%s)', (paletteName) => {
-		const palette = CHANGE_COLOR_PALETTES[paletteName];
-		expect(colorForChangePercent(-1, paletteName).hueDegrees).toBe(palette.lossColor.hueDegrees);
-		expect(colorForChangePercent(1, paletteName).hueDegrees).toBe(palette.gainColor.hueDegrees);
-	});
+	it.each(PALETTE_NAMES)(
+		'reaches the loss hue for losses and the gain hue for gains (%s)',
+		(paletteName) => {
+			const palette = CHANGE_COLOR_PALETTES[paletteName];
+			const hueGap = (first: number, second: number) =>
+				Math.abs(((first - second + 540) % 360) - 180);
+			expect(
+				hueGap(colorForChangePercent(-1, paletteName).hueDegrees, palette.lossColor.hueDegrees)
+			).toBeLessThan(3);
+			expect(
+				hueGap(colorForChangePercent(1, paletteName).hueDegrees, palette.gainColor.hueDegrees)
+			).toBeLessThan(3);
+		}
+	);
 
 	it.each(PALETTE_NAMES)('reaches full strength at ±3%% and stays there (%s)', (paletteName) => {
 		expect(colorForChangePercent(3, paletteName)).toEqual(colorForChangePercent(9, paletteName));
@@ -63,14 +74,17 @@ describe('colorForChangePercent', () => {
 	});
 
 	it.each(PALETTE_NAMES)(
-		'grows steadily in lightness and chroma with the size of the move (%s)',
+		'grows steadily in lightness and in distance from the neutral with the size of the move (%s)',
 		(paletteName) => {
+			const neutral = colorForChangePercent(0, paletteName);
 			for (const sign of [-1, 1]) {
-				let previous = colorForChangePercent(0, paletteName);
+				let previous = neutral;
 				for (let step = 1; step <= 30; step += 1) {
 					const current = colorForChangePercent((sign * step) / 10, paletteName);
 					expect(current.lightness).toBeGreaterThan(previous.lightness);
-					expect(current.chroma).toBeGreaterThanOrEqual(previous.chroma);
+					expect(measureOklabDistance(current, neutral)).toBeGreaterThan(
+						measureOklabDistance(previous, neutral)
+					);
 					previous = current;
 				}
 			}
@@ -93,6 +107,49 @@ describe('small moves', () => {
 	);
 });
 
+describe('near zero and the hue path', () => {
+	it.each(PALETTE_NAMES)(
+		'stays the clean neutral within ±0.05%%, with no faint cast (%s)',
+		(paletteName) => {
+			const neutral = colorForChangePercent(0, paletteName);
+			for (const changePercent of [-0.05, -0.03, -0.01, 0.01, 0.03, 0.05]) {
+				expect(colorForChangePercent(changePercent, paletteName)).toEqual(neutral);
+			}
+			// Still nearly neutral at 0.1%: a tenth of a percent is a flat day for a tile.
+			expect(measureOklabDistance(colorForChangePercent(0.1, paletteName), neutral)).toBeLessThan(
+				0.02
+			);
+		}
+	);
+
+	it.each(PALETTE_NAMES)(
+		'reads as its side hue from 0.25%%: at least a third of full chroma (%s)',
+		(paletteName) => {
+			const palette = CHANGE_COLOR_PALETTES[paletteName];
+			expect(colorForChangePercent(0.25, paletteName).chroma).toBeGreaterThanOrEqual(
+				palette.gainColor.chroma / 3
+			);
+			expect(colorForChangePercent(-0.25, paletteName).chroma).toBeGreaterThanOrEqual(
+				palette.lossColor.chroma / 3
+			);
+		}
+	);
+
+	it('never passes through brown or olive on the way from neutral to red or green', () => {
+		// Dark, low-chroma oranges read brown (about 30 to 80 degrees); yellow-greens read olive
+		// (about 90 to 135 degrees). Below 0.01 chroma a hue is invisible, so it is not checked.
+		for (let hundredths = 1; hundredths <= 600; hundredths += 1) {
+			for (const changePercent of [hundredths / 100, -hundredths / 100]) {
+				const color = colorForChangePercent(changePercent, 'red_green');
+				if (color.chroma < 0.01) continue;
+				const inBrownBand = color.hueDegrees > 30 && color.hueDegrees < 80;
+				const inOliveBand = color.hueDegrees > 90 && color.hueDegrees < 135;
+				expect(inBrownBand || inOliveBand, `${changePercent}% at ${color.hueDegrees}`).toBe(false);
+			}
+		}
+	});
+});
+
 describe('session dimming', () => {
 	it('dims every session except the regular one', () => {
 		expect(SESSIONS.filter(isOffHoursSession)).toEqual([
@@ -103,12 +160,18 @@ describe('session dimming', () => {
 		]);
 	});
 
-	it('moves the fill toward the background and lowers its chroma', () => {
-		const fill = colorForChangePercent(2, 'red_green');
-		const dimmed = dimFillForOffHours(fill);
-		expect(dimmed.lightness).toBeLessThan(fill.lightness);
-		expect(dimmed.chroma).toBeLessThan(fill.chroma);
-		expect(dimmed.hueDegrees).toBe(fill.hueDegrees);
+	it('dims through lightness and keeps most of the hue', () => {
+		for (const changePercent of [-3, -0.5, 0.3, 2]) {
+			const fill = colorForChangePercent(changePercent, 'red_green');
+			const dimmed = dimFillForOffHours(fill);
+			// Clearly darker, so off-hours reads at a glance...
+			expect(fill.lightness - dimmed.lightness).toBeGreaterThan(0.06);
+			// ...but still its side's color: the hue stays and most of the chroma with it (all of
+			// it where the sRGB gamut allows at the lower lightness).
+			expect(dimmed.hueDegrees).toBe(fill.hueDegrees);
+			expect(dimmed.chroma).toBeGreaterThanOrEqual(fill.chroma * 0.8);
+			expect(dimmed.chroma).toBeLessThanOrEqual(fill.chroma);
+		}
 	});
 
 	it('dims the fill only: the same change keeps a distinct fill but readable text', () => {
@@ -173,9 +236,11 @@ describe('text contrast', () => {
 });
 
 describe('change text on surfaces', () => {
-	const SURFACES = [BOARD_BACKGROUND_COLOR, RAISED_SURFACE_COLOR].map(formatOklchAsHex);
+	const SURFACES = [BOARD_BACKGROUND_COLOR, CARD_SURFACE_COLOR, RAISED_SURFACE_COLOR].map(
+		formatOklchAsHex
+	);
 
-	it('reaches 4.5:1 on the card and raised surfaces for gains, losses and zero, both palettes', () => {
+	it('reaches 4.5:1 on the board, card and raised surfaces for gains, losses and zero, both palettes', () => {
 		for (const paletteName of PALETTE_NAMES) {
 			for (const changePercent of [-4, -0.01, 0, 0.01, 4]) {
 				for (const surfaceHex of SURFACES) {

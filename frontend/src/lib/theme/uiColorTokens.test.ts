@@ -17,6 +17,7 @@ function readHexTokens(): Map<string, string> {
 
 const SURFACES = [
 	'page-background-color',
+	'board-background-color',
 	'card-background-color',
 	'raised-background-color',
 	'control-hover-background-color',

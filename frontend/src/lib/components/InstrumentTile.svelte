@@ -213,12 +213,14 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		cursor: pointer;
 		contain: strict;
 		/*
-		 * A faint top highlight and hairline give the tile a surface without touching its fill
-		 * color (the contrast tests measure the flat fill).
+		 * A faint top highlight and hairline give the tile a surface, and a tight drop shadow
+		 * raises it off the darker board tray, all without touching its fill color (the contrast
+		 * tests measure the flat fill).
 		 */
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.08),
-			inset 0 0 0 1px rgb(255 255 255 / 0.035);
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			inset 0 0 0 1px rgb(255 255 255 / 0.04),
+			0 1px 2px rgb(0 0 0 / 0.45);
 		transition:
 			background-color 400ms ease-out,
 			box-shadow var(--duration-quick) var(--ease-out);
@@ -229,7 +231,7 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 	 * where darkening can only raise the contrast the tests measure on the flat fill.
 	 */
 	.instrument-tile[data-text-tone='light'] {
-		background-image: linear-gradient(to bottom, transparent 30%, rgb(0 0 0 / 0.16));
+		background-image: linear-gradient(to bottom, rgb(0 0 0 / 0), rgb(0 0 0 / 0.17));
 	}
 
 	.instrument-tile.compact {
@@ -238,8 +240,9 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 
 	.instrument-tile:hover {
 		box-shadow:
-			inset 0 1px 0 rgb(255 255 255 / 0.08),
-			inset 0 0 0 2px rgb(255 255 255 / 0.7);
+			inset 0 1px 0 rgb(255 255 255 / 0.1),
+			inset 0 0 0 2px rgb(255 255 255 / 0.7),
+			0 1px 2px rgb(0 0 0 / 0.45);
 	}
 
 	.instrument-tile:focus-visible {
