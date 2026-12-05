@@ -164,8 +164,10 @@ describe('session dimming', () => {
 		for (const changePercent of [-3, -0.5, 0.3, 2]) {
 			const fill = colorForChangePercent(changePercent, 'red_green');
 			const dimmed = dimFillForOffHours(fill);
-			// Clearly darker, so off-hours reads at a glance...
-			expect(fill.lightness - dimmed.lightness).toBeGreaterThan(0.06);
+			// Clearly darker, so off-hours reads at a glance: a quarter of the way to the board or more...
+			expect(
+				(fill.lightness - dimmed.lightness) / (fill.lightness - BOARD_BACKGROUND_COLOR.lightness)
+			).toBeGreaterThanOrEqual(0.25);
 			// ...but still its side's color: the hue stays and most of the chroma with it (all of
 			// it where the sRGB gamut allows at the lower lightness).
 			expect(dimmed.hueDegrees).toBe(fill.hueDegrees);

@@ -58,7 +58,7 @@ overflows.
 		max-width: min(22rem, calc(100vw - 16px));
 		padding: 0.8rem 0.95rem 0.85rem;
 		/* A lighter edge than other panels: it sits over bright tiles, not over the page. */
-		border: 1px solid #464a51;
+		border: 1px solid #4b4f56;
 		border-radius: 12px;
 		background: var(--raised-background-color);
 		color: var(--text-color);
