@@ -18,8 +18,8 @@ Parsell's session model is its own and goes beyond what any calendar library pro
 overnight runs 20:00 to 04:00 and belongs to the next trading day. On an early close, regular
 hours end at 13:00 and the late session at 17:00. TASE's regular session runs from the 09:59
 opening auction to the end of the closing auction (17:25 Monday to Thursday, 13:45 Friday,
-14:25 on interim days of Passover and Sukkot). TASE has traded Monday to Friday since
-4 January 2026.
+14:25 on interim days of Passover and Sukkot). TASE has traded Monday to Friday from the
+week of 4 January 2026; the first session was Monday 5 January.
 
 Facts gathered on 2026-12-05 (measured unless marked otherwise):
 
@@ -101,7 +101,14 @@ library gets wrong, and the overnight rule needs Parsell's own code either way.
 - **Checks at load** refuse a source or day-hours name that does not exist, a source nothing
   refers to, overlapping or zero-length sessions, `CLOSED` listed as a session, a date listed
   twice or outside the coverage, a holiday on a weekday that never trades (the usual typo),
-  a MIC in two markets, an unknown time zone, and unknown keys.
+  a MIC in two markets, an unknown time zone, and unknown keys. They also refuse coverage
+  that ends on any day but 31 December, and a whole covered year without a single holiday:
+  every market closes on several weekdays a year, so such a year was never entered. This
+  catches the likeliest slip in the yearly update, moving `covered_through` without adding
+  the year's dates, which would otherwise label every holiday of that year a trading day.
+- **A session boundary inside a daylight-saving transition** (a wall-clock time that is
+  skipped or occurs twice) raises `SessionCalendarError` rather than silently picking one
+  reading; a test resolves every covered day of the bundled data to prove none does.
 - **Coverage today:** US 1 January 2026 to 31 December 2028. Tel Aviv 1 November 2025
   (so the January 2026 switch can be tested) to 31 December 2027. 2028 is held back until
   TASE resolves 14 April 2028 (fact 5); ask TASE, or wait for a corrected table.
@@ -124,14 +131,22 @@ would go unnoticed for days.
 
 Three guard rails keep the data from running out:
 
-1. **CI:** `test_calendar_data_covers_the_next_60_days` fails once fewer than 60 days of
-   data remain for any market (`CALENDAR_UPDATE_LEAD_TIME`). With today's data it starts
-   failing on 2 November 2027, for Tel Aviv. So nothing merges until the next year is added,
-   and the data in `main` always reaches at least 60 days ahead.
-2. **Live mode startup (M2, to build):** call `markets_needing_calendar_update(today)`. Log
-   an error naming the markets while fewer than 60 days remain. Refuse to start live mode once
-   a market's data has ended. This is the same principle as `PARSELL_DATA_MODE` having no
-   default: stop rather than serve something wrong.
+1. **A weekly reminder:** `parsell check-calendar-coverage` exits with 1 once fewer than
+   60 days of data remain for any market (`CALENDAR_UPDATE_LEAD_TIME`); with today's data,
+   from 2 November 2027, for Tel Aviv. The `Calendar coverage` GitHub Actions workflow runs it
+   every Monday, and GitHub emails the owner when a scheduled run fails, whether or not
+   anyone is opening pull requests. It is deliberately **not** part of the test suite: a
+   suite that reads today's date would make every old commit fail its own tests from that
+   day (breaking bisecting and rebuilding a known-good tag to roll back), and would block
+   unrelated fixes while a year is rightly held back, as 2028 is for Tel Aviv. The `main`
+   branch is not protected today, so a failing check in a pull request would not block a
+   merge anyway. GitHub disables schedules in public repositories after 60 days without
+   activity, so this is a reminder, not the guard that protects the running service.
+2. **Live mode (M2, to build):** call `markets_needing_calendar_update(today)` at startup
+   **and once a day while running**, because a long-running container may not restart for
+   months. Log an error naming the markets while fewer than 60 days remain. Refuse to start
+   live mode once a market's data has ended. This is the same principle as
+   `PARSELL_DATA_MODE` having no default: stop rather than serve something wrong.
 3. **The yearly update procedure** below, in November each year.
 
 How the quote service handles `CalendarCoverageError` while running is M2's design. The
@@ -139,7 +154,8 @@ calendar's contract is only that it raises.
 
 ### Yearly update procedure
 
-1. **When:** each November, or as soon as the CI test fails, whichever comes first.
+1. **When:** each November, or as soon as the weekly coverage check fails, whichever comes
+   first.
    Unscheduled closures (an election day, a day of national mourning, an emergency) are
    entered as soon as the exchange announces them, outside the yearly cycle.
 2. **Read the sources:** NYSE's [holidays page](https://www.nyse.com/markets/hours-calendars)
@@ -161,7 +177,8 @@ calendar's contract is only that it raises.
 5. **Re-check entries already in the file** against the pages, for moved or added closures.
 6. **If hours changed,** add a new weekly schedule with its `effective_from`. Never edit the
    old one, which still describes the past.
-7. **Move `covered_through`** to the last day of the newly verified year.
+7. **Move `covered_through`** to the last day of the newly verified year. Loading refuses a
+   whole covered year without holidays, so this step cannot stand in for step 4.
 8. **Run the backend checks.** Add a boundary test for any new kind of day. Commit with the
    sources in the message body. Optionally cross-check the US dates against
    `exchange_calendars` in a throwaway environment, as was done on 2026-12-05.
@@ -191,7 +208,7 @@ database is in the public domain.
   session with a stale price.
 - **We would know this is wrong if:**
   - a session label is wrong on a real day because the data was wrong, more than once a year;
-  - the yearly update is repeatedly done late, only when CI forces it;
+  - the yearly update is repeatedly done late, only when the weekly check fails;
   - Parsell adds several more exchanges, so that keeping N calendars by hand costs more than a
     library. Then reconsider `exchange_calendars` for the markets whose data checks out
     against their exchange.
