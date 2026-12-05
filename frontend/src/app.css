@@ -1,6 +1,8 @@
 /*
- * Global tokens (visual pass 1, ADR 0010 amendment of 2026-12-04). Surfaces step up in
- * lightness with elevation: page, card, raised (popovers, palette). Every text color here
+ * Global tokens (visual passes 1 and 2, ADR 0010 amendments of 2026-12-04). Surfaces form one
+ * hierarchy: the page (darkest), the card lifted off it (lighter, with an edge and a shadow),
+ * the board tray recessed into the card (darker, so tiles stand out from their gaps), the
+ * tiles raised on the tray, and popovers above everything. Every text color here
  * keeps at least 4.5:1 contrast on every surface it is used on; `src/lib/theme/uiColorTokens.test.ts`
  * reads this file and checks the pairs. Tile colors come from src/lib/color/changeColorScale.ts.
  */
@@ -24,17 +26,19 @@
 
 :root {
 	color-scheme: dark;
-	/* Surfaces, darkest to most raised: oklch(0.12 / 0.205 / 0.245, about 0.008 260). */
-	--page-background-color: #050608;
-	--card-background-color: #15171b;
-	--raised-background-color: #1e2125;
+	/* Surfaces in OKLCH lightness, hue 260: page 0.13, board tray 0.2, card 0.24, raised 0.28. */
+	--page-background-color: #06070a;
+	--board-background-color: #14161a;
+	--card-background-color: #1d1f24;
+	--raised-background-color: #26292e;
 	--panel-background-color: var(--raised-background-color);
-	--hairline-color: #2a2d32;
-	--panel-border-color: #303338;
-	--control-background-color: #1e2125;
-	--control-border-color: #303338;
-	--control-hover-background-color: #272a2f;
-	--control-selected-background-color: #303338;
+	--hairline-color: #2b2e33;
+	--card-edge-color: #32363b;
+	--panel-border-color: #373b40;
+	--control-background-color: #24272b;
+	--control-border-color: #373b40;
+	--control-hover-background-color: #2b2e33;
+	--control-selected-background-color: #303339;
 	--text-color: #eceff2;
 	--text-muted-color: #a0a5ac;
 	--text-subtle-color: #979ca3;
@@ -43,7 +47,7 @@
 	--accent-background-color: #eceff2;
 	--accent-hover-background-color: #ffffff;
 	--accent-border-color: #eceff2;
-	--accent-text-color: #050608;
+	--accent-text-color: #06070a;
 	--sample-notice-background-color: #1f1707;
 	--sample-notice-border-color: #4a3a17;
 	--sample-notice-text-color: #e2bf76;
@@ -54,11 +58,16 @@
 	--radius-small: 6px;
 	--radius-medium: 10px;
 	--radius-large: 16px;
+	/* The card: a lit top edge, a dark outline that separates it from the page, a soft lift. */
 	--shadow-card:
-		inset 0 1px 0 rgb(255 255 255 / 0.07), 0 0 0 1px rgb(0 0 0 / 0.6),
-		0 24px 48px -12px rgb(0 0 0 / 0.9);
+		inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.55), 0 2px 4px rgb(0 0 0 / 0.35),
+		0 20px 40px -16px rgb(0 0 0 / 0.8);
+	/* The board tray: recessed, so its top inner edge is shaded and its lower lip catches light. */
+	--shadow-tray: inset 0 1px 2px rgb(0 0 0 / 0.45), 0 1px 0 rgb(255 255 255 / 0.035);
+	/* Popovers, the palette and the details card: clearly above the board. */
 	--shadow-raised:
-		0 0 0 1px rgb(0 0 0 / 0.35), 0 16px 40px -8px rgb(0 0 0 / 0.65), 0 4px 12px rgb(0 0 0 / 0.3);
+		inset 0 1px 0 rgb(255 255 255 / 0.06), 0 0 0 1px rgb(0 0 0 / 0.45),
+		0 24px 48px -10px rgb(0 0 0 / 0.75), 0 6px 16px rgb(0 0 0 / 0.4);
 	/* Quick and eased (owner, 2026-12-04): 120 to 240 ms. */
 	--ease-out: cubic-bezier(0.2, 0, 0, 1);
 	--duration-quick: 120ms;

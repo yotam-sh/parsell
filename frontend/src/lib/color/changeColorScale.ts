@@ -4,9 +4,10 @@
  * outside the regular session get a dimmed fill; text keeps at least 4.5:1 contrast on every
  * fill, flipping between light and dark text where needed.
  *
- * Values set by visual pass 1 (ADR 0008 amendment of 2026-12-04): a calm rose and a calm green
- * of equal lightness, a cool dark neutral. Every value is checked by the contrast unit tests, so
- * tuning cannot silently break legibility.
+ * Values set by visual passes 1 and 2 (ADR 0008 amendments of 2026-12-04): a calm rose and a
+ * calm green of equal lightness and a gray neutral. Each side keeps one fixed hue and ramps
+ * chroma and lightness, so no move passes through brown or olive; near zero stays a clean gray.
+ * Every value is checked by the contrast unit tests, so tuning cannot silently break legibility.
  */
 import type { TradingSession } from '#lib/api/types.ts';
 import {
@@ -32,33 +33,45 @@ interface ChangeColorPalette {
 	gainColor: OklchColor;
 }
 
-/** The board card's surface (`--card-background-color`); dimmed fills move toward it. */
+/**
+ * The board's own surface (`--board-background-color`): the recessed tray inside the card that
+ * the tiles and sector headers sit on. Dimmed fills move toward it.
+ */
 export const BOARD_BACKGROUND_COLOR: OklchColor = {
-	lightness: 0.205,
+	lightness: 0.2,
 	chroma: 0.008,
+	hueDegrees: 260
+};
+
+/** The card around the board (`--card-background-color`). */
+export const CARD_SURFACE_COLOR: OklchColor = {
+	lightness: 0.24,
+	chroma: 0.009,
 	hueDegrees: 260
 };
 
 /** The raised surface of popovers and the details card (`--raised-background-color`). */
 export const RAISED_SURFACE_COLOR: OklchColor = {
-	lightness: 0.245,
-	chroma: 0.009,
+	lightness: 0.28,
+	chroma: 0.01,
 	hueDegrees: 260
 };
 
 /**
- * The neutral midpoint. Achromatic, so the scale is continuous through 0% whichever side's
- * hue it blends toward.
+ * The neutral midpoint: a charcoal with the same faint cool tint as the UI's surfaces. A truly
+ * achromatic gray next to cool surfaces reads warm, as a brownish gray; this one reads neutral.
+ * Colors blend from it in OKLab, so the scale is continuous through 0%.
  */
-const NEUTRAL_CHANGE_COLOR: OklchColor = { lightness: 0.33, chroma: 0, hueDegrees: 0 };
+const NEUTRAL_CHANGE_COLOR: OklchColor = { lightness: 0.31, chroma: 0.007, hueDegrees: 260 };
 
 export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPalette> = {
 	red_green: {
 		label: 'Red and green',
-		// Calm rather than alarm red: a rose loss and an emerald gain (R01's quality). Hues sit
-		// away from orange and yellow, so small moves tint mauve and teal-green, not brown and olive.
-		lossColor: { lightness: 0.54, chroma: 0.16, hueDegrees: 10 },
-		gainColor: { lightness: 0.53, chroma: 0.13, hueDegrees: 160 }
+		// A calm crimson loss and a green gain. Hues sit away from orange and yellow, and small
+		// moves get enough chroma to read as wine and green rather than as a gray with a brown or
+		// olive cast.
+		lossColor: { lightness: 0.535, chroma: 0.155, hueDegrees: 20 },
+		gainColor: { lightness: 0.53, chroma: 0.15, hueDegrees: 150 }
 	},
 	// Red-green is the most common color-vision deficiency; blue and orange stay distinct for
 	// protanopia and deuteranopia alike.
@@ -71,27 +84,73 @@ export const CHANGE_COLOR_PALETTES: Record<ChangeColorPaletteName, ChangeColorPa
 
 /**
  * How far an off-hours fill moves toward the board background (lightness) and how much
- * chroma it keeps. Strong enough to read as "main hours are off" at a glance, weak enough
- * that the direction of the move stays visible.
+ * chroma it keeps. Dimming works through lightness only: the fill turns clearly darker but
+ * keeps its chroma (as far as the sRGB gamut allows at the lower lightness), so an after-hours
+ * gain still reads green and a loss red.
  */
-const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.3;
-const OFF_HOURS_CHROMA_KEPT = 0.8;
+const OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND = 0.35;
+const OFF_HOURS_CHROMA_KEPT = 1;
 
 /**
  * Below 1, small moves get proportionally more color than large ones (strength =
  * (|change| / 3%) ^ exponent). Most daily moves are within ±1%; on a linear scale they all read
- * as the same gray. Still monotonic: a bigger move is always a stronger color.
+ * as the same gray. Chroma rises faster than lightness, so a 0.2% move already reads as its
+ * side's hue (a muted wine or green) instead of a dark gray with a brown or olive cast.
  */
-const SMALL_MOVE_EMPHASIS_EXPONENT = 0.7;
+const LIGHTNESS_EMPHASIS_EXPONENT = 0.5;
+const CHROMA_EMPHASIS_EXPONENT = 0.38;
+
+/**
+ * Color fades in (smoothstep) between these moves: up to 0.05% a tile is the clean neutral, and
+ * by 0.25% it has its side's full eased color. So a change of a few hundredths of a percent
+ * reads as "flat" rather than as a gray with a faint cast, and a quarter-percent move already
+ * reads as a color. Still continuous, and a bigger move is always a stronger color.
+ */
+const NEAR_ZERO_FADE_START_PERCENT = 0.05;
+const NEAR_ZERO_FADE_END_PERCENT = 0.25;
+
+/** Smoothstep: 0 at 0, 1 at 1 and above, with zero slope at both ends. */
+function smoothstep(fraction: number): number {
+	const clamped = Math.min(1, Math.max(0, fraction));
+	return clamped * clamped * (3 - 2 * clamped);
+}
 
 export const LIGHT_TEXT_COLOR: OklchColor = { lightness: 0.985, chroma: 0, hueDegrees: 0 };
 export const DARK_TEXT_COLOR: OklchColor = { lightness: 0.17, chroma: 0.01, hueDegrees: 260 };
 
 /**
+ * Blend in OKLab (straight lines, not around the hue circle): lightness by one fraction, the
+ * color axes by another. From the faintly cool neutral, a loss passes through cool rose and a
+ * gain through teal on the way to their full colors; neither path comes near orange-brown or
+ * yellow-olive.
+ */
+function blendInOklab(
+	from: OklchColor,
+	to: OklchColor,
+	lightnessFraction: number,
+	chromaFraction: number
+): OklchColor {
+	const toRadians = (degrees: number) => (degrees * Math.PI) / 180;
+	const fromA = from.chroma * Math.cos(toRadians(from.hueDegrees));
+	const fromB = from.chroma * Math.sin(toRadians(from.hueDegrees));
+	const toA = to.chroma * Math.cos(toRadians(to.hueDegrees));
+	const toB = to.chroma * Math.sin(toRadians(to.hueDegrees));
+	const labA = fromA + (toA - fromA) * chromaFraction;
+	const labB = fromB + (toB - fromB) * chromaFraction;
+	return {
+		lightness: from.lightness + (to.lightness - from.lightness) * lightnessFraction,
+		chroma: Math.hypot(labA, labB),
+		hueDegrees: ((Math.atan2(labB, labA) * 180) / Math.PI + 360) % 360
+	};
+}
+
+/**
  * The fill for a change percentage, before any session dimming.
  *
- * Lightness and chroma move from the neutral midpoint to the side's full color by the eased
- * strength (see {@link SMALL_MOVE_EMPHASIS_EXPONENT}); beyond ±3% the color stays at full strength.
+ * Blends from the neutral toward the side's full color in OKLab by eased strengths (chroma
+ * faster than lightness, see {@link CHROMA_EMPHASIS_EXPONENT}), faded in between
+ * {@link NEAR_ZERO_FADE_START_PERCENT} and {@link NEAR_ZERO_FADE_END_PERCENT}. Beyond ±3% the
+ * color stays at full strength.
  */
 export function colorForChangePercent(
 	changePercent: number,
@@ -99,17 +158,32 @@ export function colorForChangePercent(
 ): OklchColor {
 	const palette = CHANGE_COLOR_PALETTES[paletteName];
 	const sideColor = changePercent < 0 ? palette.lossColor : palette.gainColor;
-	const strength =
-		Math.min(1, Math.abs(changePercent) / FULL_STRENGTH_CHANGE_PERCENT) **
-		SMALL_MOVE_EMPHASIS_EXPONENT;
-	return mapOklchIntoSrgbGamut({
-		lightness:
-			NEUTRAL_CHANGE_COLOR.lightness +
-			(sideColor.lightness - NEUTRAL_CHANGE_COLOR.lightness) * strength,
-		chroma:
-			NEUTRAL_CHANGE_COLOR.chroma + (sideColor.chroma - NEUTRAL_CHANGE_COLOR.chroma) * strength,
-		hueDegrees: sideColor.hueDegrees
-	});
+	const absoluteChange = Math.abs(changePercent);
+	const fraction = Math.min(1, absoluteChange / FULL_STRENGTH_CHANGE_PERCENT);
+	const nearZeroFade = smoothstep(
+		(absoluteChange - NEAR_ZERO_FADE_START_PERCENT) /
+			(NEAR_ZERO_FADE_END_PERCENT - NEAR_ZERO_FADE_START_PERCENT)
+	);
+	return mapOklchIntoSrgbGamut(
+		blendInOklab(
+			NEUTRAL_CHANGE_COLOR,
+			sideColor,
+			fraction ** LIGHTNESS_EMPHASIS_EXPONENT * nearZeroFade,
+			fraction ** CHROMA_EMPHASIS_EXPONENT * nearZeroFade
+		)
+	);
+}
+
+/** Distance between two colors in OKLab (perceptual difference), for tests and tuning. */
+export function measureOklabDistance(first: OklchColor, second: OklchColor): number {
+	const toLab = ({ lightness, chroma, hueDegrees }: OklchColor) => [
+		lightness,
+		chroma * Math.cos((hueDegrees * Math.PI) / 180),
+		chroma * Math.sin((hueDegrees * Math.PI) / 180)
+	];
+	const [firstL, firstA, firstB] = toLab(first) as [number, number, number];
+	const [secondL, secondA, secondB] = toLab(second) as [number, number, number];
+	return Math.hypot(firstL - secondL, firstA - secondA, firstB - secondB);
 }
 
 /** Whether a session's tiles get the dimmed fill: every session except the regular one. */
@@ -119,13 +193,13 @@ export function isOffHoursSession(session: TradingSession): boolean {
 
 /** Dim a fill toward the board background for tiles outside the regular session. */
 export function dimFillForOffHours(fill: OklchColor): OklchColor {
-	return {
+	return mapOklchIntoSrgbGamut({
 		lightness:
 			fill.lightness +
 			(BOARD_BACKGROUND_COLOR.lightness - fill.lightness) * OFF_HOURS_LIGHTNESS_TOWARD_BACKGROUND,
 		chroma: fill.chroma * OFF_HOURS_CHROMA_KEPT,
 		hueDegrees: fill.hueDegrees
-	};
+	});
 }
 
 /** The light or dark text color, whichever contrasts more with `fill`. */

@@ -646,53 +646,56 @@ the stock back.
 			</div>
 		</div>
 
-		<div
-			class="board-area"
-			bind:this={boardAreaElement}
-			bind:clientWidth={boardAreaWidth}
-			bind:clientHeight={boardAreaHeight}
-		>
-			{#if board.loadState === 'failed'}
-				<div class="board-message">
-					<p>The board could not be loaded. Check that the Parsell server is running.</p>
-					<button type="button" onclick={() => void loadBoard()}>Try again</button>
-				</div>
-			{:else if board.loadState === 'loading' && board.profiles.length === 0}
-				<p class="board-message" role="status">Loading the board</p>
-			{:else if board.profiles.length === 0}
-				<div class="board-message">
-					<p>Your board is empty. Use "Add a stock" to start one.</p>
-					<button type="button" onclick={() => void board.resetToExampleBoard()}>
-						Restore the example board
-					</button>
-				</div>
-			{:else if board.view === 'by_sector'}
-				<SectorTreemap
-					profiles={board.profiles}
-					width={boardAreaWidth}
-					height={boardAreaHeight}
-					{quoteStore}
-					{clock}
-					paletteName={preferences.paletteName}
-					{interactions}
-					{animateLayout}
-					{animateTileEntry}
-					{boardLabel}
-				/>
-			{:else}
-				<EqualTileGrid
-					profiles={board.profiles}
-					width={boardAreaWidth}
-					height={boardAreaHeight}
-					{quoteStore}
-					{clock}
-					paletteName={preferences.paletteName}
-					{interactions}
-					{animateLayout}
-					{animateTileEntry}
-					{boardLabel}
-				/>
-			{/if}
+		<!-- The tray: the board's recessed surface inside the card, so tiles stand out from it. -->
+		<div class="board-tray">
+			<div
+				class="board-area"
+				bind:this={boardAreaElement}
+				bind:clientWidth={boardAreaWidth}
+				bind:clientHeight={boardAreaHeight}
+			>
+				{#if board.loadState === 'failed'}
+					<div class="board-message">
+						<p>The board could not be loaded. Check that the Parsell server is running.</p>
+						<button type="button" onclick={() => void loadBoard()}>Try again</button>
+					</div>
+				{:else if board.loadState === 'loading' && board.profiles.length === 0}
+					<p class="board-message" role="status">Loading the board</p>
+				{:else if board.profiles.length === 0}
+					<div class="board-message">
+						<p>Your board is empty. Use "Add a stock" to start one.</p>
+						<button type="button" onclick={() => void board.resetToExampleBoard()}>
+							Restore the example board
+						</button>
+					</div>
+				{:else if board.view === 'by_sector'}
+					<SectorTreemap
+						profiles={board.profiles}
+						width={boardAreaWidth}
+						height={boardAreaHeight}
+						{quoteStore}
+						{clock}
+						paletteName={preferences.paletteName}
+						{interactions}
+						{animateLayout}
+						{animateTileEntry}
+						{boardLabel}
+					/>
+				{:else}
+					<EqualTileGrid
+						profiles={board.profiles}
+						width={boardAreaWidth}
+						height={boardAreaHeight}
+						{quoteStore}
+						{clock}
+						paletteName={preferences.paletteName}
+						{interactions}
+						{animateLayout}
+						{animateTileEntry}
+						{boardLabel}
+					/>
+				{/if}
+			</div>
 		</div>
 
 		<footer class="board-card-footer">
@@ -958,8 +961,8 @@ the stock back.
 		flex-direction: column;
 		flex: 1;
 		min-height: 0;
-		padding: 0.75rem 1rem 0.875rem;
-		border: 1px solid var(--hairline-color);
+		padding: 0.625rem 0.75rem 0.75rem;
+		border: 1px solid var(--card-edge-color);
 		border-radius: var(--radius-large);
 		/* Lit from above: a touch lighter at the top edge, the card color everywhere else. */
 		background:
@@ -1183,9 +1186,24 @@ the stock back.
 		color: var(--text-muted-color);
 	}
 
+	/*
+	 * The board's recessed tray: darker than the card, shaded at its top inner edge, so the card
+	 * reads as lifted off the page and the tiles as raised off the tray.
+	 */
+	.board-tray {
+		display: flex;
+		flex: 1;
+		min-height: 0;
+		padding: 6px;
+		border-radius: 12px;
+		background: var(--board-background-color);
+		box-shadow: var(--shadow-tray);
+	}
+
 	.board-area {
 		position: relative;
 		flex: 1;
+		min-width: 0;
 		min-height: 12rem;
 		overflow: hidden;
 	}
