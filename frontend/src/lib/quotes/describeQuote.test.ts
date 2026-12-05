@@ -11,7 +11,7 @@ import {
 	formatPriceAge,
 	tickerOf
 } from './describeQuote';
-import { summarizeMarketSessions } from './summarizeMarketSessions';
+import { describeMarketShortName, summarizeMarketSessions } from './summarizeMarketSessions';
 
 describe('number formatting', () => {
 	it('signs changes with a plus or a typographic minus, two decimals', () => {
@@ -112,8 +112,34 @@ describe('summarizeMarketSessions', () => {
 				{ exchangeName: 'Nasdaq', session: undefined }
 			])
 		).toEqual([
-			{ exchangeNames: ['Nasdaq', 'New York Stock Exchange'], session: 'regular' },
-			{ exchangeNames: ['Tel Aviv Stock Exchange'], session: 'closed' }
+			{
+				exchangeNames: ['Nasdaq', 'New York Stock Exchange'],
+				marketNames: ['Nasdaq', 'New York Stock Exchange'],
+				session: 'regular'
+			},
+			{
+				exchangeNames: ['Tel Aviv Stock Exchange'],
+				marketNames: ['Tel Aviv Stock Exchange'],
+				session: 'closed'
+			}
 		]);
+	});
+
+	it('names markets briefly for narrow screens: US exchanges merge into one "US"', () => {
+		expect(
+			summarizeMarketSessions([
+				{ exchangeName: 'Nasdaq', session: 'regular', instrumentId: 'XNAS:AAPL' },
+				{ exchangeName: 'New York Stock Exchange', session: 'regular', instrumentId: 'XNYS:JPM' },
+				{ exchangeName: 'NYSE Arca', session: 'regular', instrumentId: 'ARCX:SPY' },
+				{ exchangeName: 'Tel Aviv Stock Exchange', session: 'closed', instrumentId: 'XTAE:TEVA' }
+			]).map((item) => item.marketNames)
+		).toEqual([['US'], ['Tel Aviv']]);
+	});
+
+	it('falls back to the exchange name for a market without a short name', () => {
+		expect(describeMarketShortName('XLON:VOD', 'London Stock Exchange')).toBe(
+			'London Stock Exchange'
+		);
+		expect(describeMarketShortName(undefined, 'Nasdaq')).toBe('Nasdaq');
 	});
 });

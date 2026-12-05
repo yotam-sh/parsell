@@ -134,6 +134,7 @@ the stock back.
 		return summarizeMarketSessions(
 			board.profiles.map((profile) => ({
 				exchangeName: profile.exchange_name,
+				instrumentId: profile.instrument_id,
 				session: quoteStore.quoteCellFor(profile.instrument_id).session
 			}))
 		);
@@ -475,27 +476,13 @@ the stock back.
 				? `, ${board.hiddenInstrumentIds.length} hidden for now`
 				: '')
 	);
+	/** The phone toolbar's short form ("20/25"); screen readers always get `capacityText`. */
+	const shortCapacityText = $derived(`${board.instrumentCount}/${board.instrumentLimit}`);
 </script>
 
 <svelte:window onkeydown={handleGlobalKeydown} />
 
 <div class="guest-board-screen">
-	{#if showsSampleData}
-		<p class="sample-data-notice" role="note">
-			<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-				<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" />
-				<path d="M8 7.25v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-				<circle cx="8" cy="4.9" r="0.9" fill="currentColor" />
-			</svg>
-			<span>
-				<strong>Sample data, not real prices.</strong>
-				<span class="sample-data-detail">
-					This server shows illustrative values for development.
-				</span>
-			</span>
-		</p>
-	{/if}
-
 	<header class="app-bar">
 		<span class="brand">
 			<svg class="brand-mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">
@@ -505,10 +492,27 @@ the stock back.
 			</svg>
 			<span class="wordmark">Parsell</span>
 		</span>
+		<!-- The sample-data notice sits in the app bar: always in view, without a row of its own. -->
+		{#if showsSampleData}
+			<p class="sample-data-notice" role="note">
+				<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+					<circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" />
+					<path d="M8 7.25v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+					<circle cx="8" cy="4.9" r="0.9" fill="currentColor" />
+				</svg>
+				<span>
+					<strong>Sample data, not real prices.</strong>
+					<span class="sample-data-detail">
+						This server shows illustrative values for development.
+					</span>
+				</span>
+			</p>
+		{/if}
 		<button
 			bind:this={addButtonElement}
 			type="button"
 			class="add-button"
+			aria-label="Add a stock"
 			aria-haspopup="dialog"
 			aria-keyshortcuts="Control+K Meta+K"
 			onclick={openAddPalette}
@@ -522,7 +526,8 @@ the stock back.
 					stroke-linecap="round"
 				/>
 			</svg>
-			<span class="add-button-label">Add a stock</span>
+			<!-- Phones show "Add"; the button's name stays "Add a stock" (it contains the visible words). -->
+			<span class="add-button-label">Add <span class="add-label-rest">a stock</span></span>
 			<kbd class="shortcut-key" aria-hidden="true">{paletteShortcutHint}</kbd>
 		</button>
 	</header>
@@ -533,6 +538,7 @@ the stock back.
 			{#if marketSessions.length > 0}
 				<p class="market-sessions">
 					{#each marketSessions as item (item.session)}
+						{@const sessionWords = describeSession(item.session).toLowerCase()}
 						<span class="market-session session-{item.session}">
 							{#if item.session === 'regular' || item.session === 'closed'}
 								<span class="session-dot" aria-hidden="true"></span>
@@ -540,15 +546,17 @@ the stock back.
 								<!-- The chip's words name the session; the icon repeats them. -->
 								<SessionIcon session={item.session} decorative />
 							{/if}
-							{item.exchangeNames.join(', ')}: {describeSession(item.session).toLowerCase()}
+							<!-- Phones show the short market name ("US"), so the chips stay on one line. -->
+							<span class="exchange-names">{item.exchangeNames.join(', ')}: {sessionWords}</span>
+							<span class="market-names">{item.marketNames.join(', ')}: {sessionWords}</span>
 						</span>
 					{/each}
 				</p>
 			{/if}
 		</div>
 		<div class="board-heading-meta">
-			<span class="board-capacity" class:at-capacity={board.isFull}>{capacityText}</span>
-			<span class="saved-note">
+			<!-- On phones the routine note gives way to the board; the warning and reset stay. -->
+			<span class="saved-note" class:routine={board.persistenceWorks}>
 				{#if board.persistenceWorks}
 					Changes are saved in this browser only.
 				{:else}
@@ -614,6 +622,10 @@ the stock back.
 					: 'Equal tiles in the order you added them, colored by change'}
 			</p>
 			<div class="board-controls">
+				<span class="board-capacity" class:at-capacity={board.isFull}>
+					<span class="capacity-full">{capacityText}</span>
+					<span class="capacity-short" aria-hidden="true">{shortCapacityText}</span>
+				</span>
 				<button
 					type="button"
 					class="palette-switch"
@@ -757,18 +769,20 @@ the stock back.
 		gap: 0.875rem;
 	}
 
+	/* An amber pill in the middle of the app bar: on every screen, never scrolled away from. */
 	.sample-data-notice {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
-		margin: 0;
-		padding: 0.4rem 0.75rem;
+		gap: 0.45rem;
+		min-width: 0;
+		margin: 0 auto;
+		padding: 0.3rem 0.8rem 0.3rem 0.65rem;
 		border: 1px solid var(--sample-notice-border-color);
-		border-radius: var(--radius-medium);
+		border-radius: 999px;
 		background: var(--sample-notice-background-color);
 		color: var(--sample-notice-text-color);
 		font-size: 0.8125rem;
-		line-height: 1.4;
+		line-height: 1.3;
 	}
 
 	.sample-data-notice svg {
@@ -854,13 +868,20 @@ the stock back.
 		line-height: 1.2;
 	}
 
-	/* The board's heading: its name and which markets are open, then capacity and saving. */
+	/* The board's heading: its name and which markets are open on one row, saving on the right. */
 	.board-heading {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: flex-end;
+		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem 1.5rem;
+	}
+
+	.board-heading-text {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 1rem;
 	}
 
 	.board-title {
@@ -875,9 +896,14 @@ the stock back.
 		display: flex;
 		flex-wrap: wrap;
 		gap: 0.4rem 0.5rem;
-		margin: 0.55rem 0 0;
+		margin: 0;
 		font-size: 0.8125rem;
 		color: var(--text-muted-color);
+	}
+
+	/* Full exchange names on wide screens, short market names on phones. */
+	.market-names {
+		display: none;
 	}
 
 	/* Each market's state as a chip, so it is stated, not only hinted by a dot. */
@@ -938,11 +964,17 @@ the stock back.
 		text-align: right;
 	}
 
+	/* How full the board is, in the card's toolbar next to the controls that change it. */
 	.board-capacity {
-		font-size: 0.875rem;
+		font-size: 0.8125rem;
 		font-weight: 550;
 		color: var(--text-color);
 		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	.capacity-short {
+		display: none;
 	}
 
 	.board-capacity.at-capacity {
@@ -977,7 +1009,7 @@ the stock back.
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem 1rem;
-		padding-bottom: 0.75rem;
+		padding: 0 0.25rem 0.625rem;
 	}
 
 	.board-description {
@@ -1224,7 +1256,7 @@ the stock back.
 	}
 
 	.board-card-footer {
-		padding-top: 0.75rem;
+		padding: 0.7rem 0.25rem 0;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
@@ -1235,22 +1267,38 @@ the stock back.
 		}
 	}
 
-	/* Phones: the page scrolls; the board keeps a tall, fixed share of the screen. */
+	/*
+	 * Phones: the chrome is compact so the board starts in the top quarter of the screen; the
+	 * page scrolls and the board takes most of the first screen.
+	 */
 	@media (max-width: 640px) {
 		.guest-board-screen {
 			height: auto;
 			min-height: 100dvh;
 			padding: 0.5rem 0.75rem 1rem;
-			gap: 0.75rem;
+			gap: 0.5rem;
 		}
 
-		.add-button {
-			width: auto;
-			padding-right: 0.75rem;
+		/* The app bar holds the mark, the sample-data pill and a short "Add" in one row. */
+		.app-bar {
+			gap: 0.5rem;
+			min-height: 2.25rem;
 		}
 
-		.shortcut-key {
-			display: none;
+		.wordmark,
+		.add-label-rest {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.sample-data-notice {
+			padding: 0.25rem 0.6rem 0.25rem 0.5rem;
+			font-size: 0.75rem;
+			white-space: nowrap;
 		}
 
 		/* The first sentence carries the warning; the second waits for wider screens. */
@@ -1258,18 +1306,48 @@ the stock back.
 			display: none;
 		}
 
-		.board-title {
-			font-size: 1.375rem;
+		.add-button {
+			flex: none;
+			width: auto;
+			height: 2.125rem;
+			padding-right: 0.75rem;
 		}
 
-		.market-sessions {
-			gap: 0.15rem 0.9rem;
-			margin-top: 0.3rem;
-			font-size: 0.75rem;
+		.shortcut-key {
+			display: none;
 		}
 
 		.board-heading {
+			gap: 0.25rem;
+		}
+
+		.board-heading-text {
+			gap: 0.35rem 0.75rem;
+		}
+
+		.board-title {
+			font-size: 1.25rem;
+		}
+
+		/* One line of chips: short market names ("US", "Tel Aviv") instead of every exchange. */
+		.market-sessions {
+			flex-wrap: nowrap;
 			gap: 0.35rem;
+			font-size: 0.75rem;
+		}
+
+		.market-session {
+			padding: 0.1rem 0.5rem 0.1rem 0.45rem;
+			gap: 0.35rem;
+			white-space: nowrap;
+		}
+
+		.exchange-names {
+			display: none;
+		}
+
+		.market-names {
+			display: inline;
 		}
 
 		.board-heading-meta {
@@ -1280,17 +1358,18 @@ the stock back.
 			text-align: left;
 		}
 
-		.board-capacity {
-			font-size: 0.8125rem;
+		/* The routine "saved in this browser" note gives way; a warning or reset still shows. */
+		.saved-note.routine {
+			display: none;
 		}
 
 		/*
-		 * The card's controls come first and its description moves under the legend, so the
-		 * board starts higher on a phone.
+		 * The card's toolbar (count, color-blind switch, view switch) comes first and its
+		 * description moves under the legend, so the board starts right below the toolbar.
 		 */
 		.board-card {
 			flex: none;
-			padding: 0.5rem 0.5rem 0.75rem;
+			padding: 0.375rem 0.375rem 0.625rem;
 			border-radius: 14px;
 		}
 
@@ -1302,13 +1381,48 @@ the stock back.
 			order: 0;
 			flex-wrap: nowrap;
 			justify-content: space-between;
-			padding: 0 0 0.5rem 0.15rem;
+			gap: 0.5rem;
+			padding: 0 0 0.375rem 0.3rem;
+		}
+
+		.board-capacity {
+			font-size: 0.75rem;
+		}
+
+		/* The short count shows; the full one stays for screen readers. */
+		.capacity-full {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		.capacity-short {
+			display: inline;
+		}
+
+		.palette-switch {
+			font-size: 0.75rem;
+			padding: 0.25rem 0.2rem;
+		}
+
+		.board-tray {
+			order: 1;
+			flex: none;
+			padding: 4px;
+			border-radius: 10px;
 		}
 
 		.board-area {
-			order: 1;
 			flex: none;
-			height: 70dvh;
+			width: 100%;
+			/*
+			 * The rest of the first screen below the compact chrome (about 10rem), less the first row
+			 * of the legend, which stays in view; never shorter than 30rem.
+			 */
+			height: max(30rem, calc(100dvh - 12.5rem));
 		}
 
 		.board-card-footer {
@@ -1324,7 +1438,8 @@ the stock back.
 		}
 
 		.view-switch label {
-			padding: 0.3rem 0.75rem;
+			padding: 0.25rem 0.65rem;
+			font-size: 0.75rem;
 		}
 	}
 </style>

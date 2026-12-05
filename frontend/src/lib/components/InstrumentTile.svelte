@@ -165,7 +165,11 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		></span>
 	{/if}
 	{#if labelFit.showTicker}
-		<span class="tile-labels" aria-hidden="true">
+		<span
+			class="tile-labels"
+			class:change-beside-ticker={labelFit.changeBesideTicker}
+			aria-hidden="true"
+		>
 			<span class="ticker">
 				{profile.ticker}
 				{#if labelFit.showSessionIcon && quote}<SessionIcon session={quote.session} />{/if}
@@ -261,6 +265,13 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		font-variant-numeric: tabular-nums;
 	}
 
+	/* A wide, short tile: the change on the ticker's line (fitTileLabels decides). */
+	.tile-labels.change-beside-ticker {
+		flex-direction: row;
+		align-items: baseline;
+		gap: 0.4em;
+	}
+
 	/* The session icon names the session; smaller than the ticker so it qualifies, not shouts. */
 	.ticker :global(.session-icon) {
 		width: 0.75em;
@@ -287,13 +298,22 @@ Keyboard: Enter or Space opens the tile menu, Delete or Backspace removes the ti
 		text-overflow: ellipsis;
 	}
 
-	/* Every line uses the tile's text color at full opacity: the contrast tests cover it. */
+	/*
+	 * Every line uses the tile's text color at full opacity (the contrast tests cover it); the
+	 * hierarchy comes from size and weight: ticker, then the change, then a smaller tier for
+	 * price and name (never below 11 px; fitTileLabels' width estimates use the larger size).
+	 */
 	.change {
-		font-weight: 560;
+		font-weight: 600;
+	}
+
+	.price,
+	.name {
+		font-size: max(11px, calc(var(--detail-font-size) * 0.9));
 	}
 
 	.price {
-		font-weight: 430;
+		font-weight: 440;
 	}
 
 	.name {

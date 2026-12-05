@@ -7,6 +7,7 @@ import {
 	medianOf,
 	OTHER_GROUP_NAME,
 	resolveTileAreaWeights,
+	BASE_AREA_SHARE_OF_LARGEST_TILE,
 	summarizeGroupChange,
 	areaWeightForMarketCap,
 	sectorGroupNameFor,
@@ -76,9 +77,60 @@ describe('medianOf', () => {
 describe('resolveTileAreaWeights', () => {
 	it('sizes known market caps by their square root and unknown ones at the board median, marked estimated', () => {
 		const weights = resolveTileAreaWeights(mixedBoard);
-		expect(weights.get('XNAS:AAPL')).toEqual({ areaWeight: Math.sqrt(4e12), sizeEstimated: false });
+		const baseWeight = BASE_AREA_SHARE_OF_LARGEST_TILE * Math.sqrt(4e12);
+		expect(weights.get('XNAS:AAPL')).toEqual({
+			areaWeight: baseWeight + Math.sqrt(4e12),
+			sizeEstimated: false
+		});
 		// Known caps: 4e12, 3e12, 8e11, 3e10, 5e10; the median weight is the square root of 8e11.
-		expect(weights.get('ARCX:SPY')).toEqual({ areaWeight: Math.sqrt(8e11), sizeEstimated: true });
+		expect(weights.get('ARCX:SPY')).toEqual({
+			areaWeight: baseWeight + Math.sqrt(8e11),
+			sizeEstimated: true
+		});
+	});
+
+	it('gives every tile a base share, so a small company is no sliver, and keeps size order', () => {
+		const board = [
+			buildProfile({ instrument_id: 'XNAS:NVDA', market_cap_usd: 4.4e12 }),
+			buildProfile({ instrument_id: 'XTAE:LUMI', market_cap_usd: 2.9e10 }),
+			buildProfile({ instrument_id: 'XTAE:ICL', market_cap_usd: 7.5e9 })
+		];
+		const weightOf = (instrumentId: string) =>
+			resolveTileAreaWeights(board).get(instrumentId)?.areaWeight ?? 0;
+		// Square roots alone put ICL at 1/24 of NVDA; the base share keeps it above 1/8.
+		expect(weightOf('XTAE:ICL') / weightOf('XNAS:NVDA')).toBeGreaterThan(1 / 8);
+		expect(weightOf('XNAS:NVDA')).toBeGreaterThan(weightOf('XTAE:LUMI'));
+		expect(weightOf('XTAE:LUMI')).toBeGreaterThan(weightOf('XTAE:ICL'));
+	});
+
+	it('keeps the thinnest tile of a mega-cap and small-cap board at least 24 px on a phone', () => {
+		const board = [
+			...[4.4e12, 4.1e12, 3.6e12, 1.8e12].map((marketCap, index) =>
+				buildProfile({
+					instrument_id: `XNAS:T${index}`,
+					sector: 'Information Technology',
+					market_cap_usd: marketCap
+				})
+			),
+			buildProfile({
+				instrument_id: 'XTAE:NICE',
+				sector: 'Information Technology',
+				market_cap_usd: 9e9
+			}),
+			buildProfile({ instrument_id: 'XNYS:JPM', sector: 'Financials', market_cap_usd: 8.6e11 }),
+			buildProfile({ instrument_id: 'XTAE:DSCT', sector: 'Financials', market_cap_usd: 1e10 })
+		];
+		const { tiles } = layoutTreemapTiles(board, {
+			...LAYOUT_OPTIONS,
+			width: 344,
+			height: 624,
+			groupHeaderHeight: 24,
+			groupGap: 8,
+			tileGap: 3
+		});
+		for (const tile of tiles) {
+			expect(Math.min(tile.width, tile.height), tile.instrumentId).toBeGreaterThanOrEqual(24);
+		}
 	});
 
 	it('treats zero, negative and non-finite caps as unknown', () => {
@@ -87,8 +139,10 @@ describe('resolveTileAreaWeights', () => {
 			buildProfile({ instrument_id: 'XNAS:BBB', market_cap_usd: 0 }),
 			buildProfile({ instrument_id: 'XNAS:CCC', market_cap_usd: Number.NaN })
 		]);
-		expect(weights.get('XNAS:BBB')).toEqual({ areaWeight: 10, sizeEstimated: true });
-		expect(weights.get('XNAS:CCC')).toEqual({ areaWeight: 10, sizeEstimated: true });
+		// The median of the one known weight (10) plus the base share of the largest (10).
+		const expected = { areaWeight: 10 + 10 * BASE_AREA_SHARE_OF_LARGEST_TILE, sizeEstimated: true };
+		expect(weights.get('XNAS:BBB')).toEqual(expected);
+		expect(weights.get('XNAS:CCC')).toEqual(expected);
 	});
 
 	it('gives every tile the same weight when no market cap is known', () => {
@@ -96,10 +150,8 @@ describe('resolveTileAreaWeights', () => {
 			buildProfile({ instrument_id: 'ARCX:SPY', market_cap_usd: null }),
 			buildProfile({ instrument_id: 'XNAS:QQQ', market_cap_usd: null })
 		]);
-		expect([...weights.values()]).toEqual([
-			{ areaWeight: 1, sizeEstimated: true },
-			{ areaWeight: 1, sizeEstimated: true }
-		]);
+		const sameWeight = { areaWeight: 1 + BASE_AREA_SHARE_OF_LARGEST_TILE, sizeEstimated: true };
+		expect([...weights.values()]).toEqual([sameWeight, sameWeight]);
 	});
 });
 
@@ -186,7 +238,12 @@ describe('layoutTreemapTiles', () => {
 			}),
 			buildProfile({ instrument_id: 'XTAE:TINY', sector: 'Real Estate', market_cap_usd: 1e9 })
 		];
-		const { groups } = layoutTreemapTiles(lopsidedBoard, LAYOUT_OPTIONS);
+		// A short, narrow board: the tiny group gets about 1/9 of 300 px, too narrow for a header.
+		const { groups } = layoutTreemapTiles(lopsidedBoard, {
+			...LAYOUT_OPTIONS,
+			width: 300,
+			height: 100
+		});
 		const headerByGroup = Object.fromEntries(
 			groups.map((group) => [group.groupName, group.headerVisible])
 		);

@@ -59,11 +59,21 @@ export function medianOf(values: readonly number[]): number {
 }
 
 /**
+ * Every tile's weight starts from this share of the board's largest weight (visual pass 2,
+ * proposed ADR 0008 amendment). Without it, a USD 9 billion company next to a USD 4.4 trillion
+ * one became a sliver 7 px wide on a phone, too thin to label or to tap. With it, the smallest
+ * tile on the example board is at least 24 px on its short side on a phone (the WCAG 2.2 target
+ * size) and 43 px on a desktop, and order is kept: a bigger company still gets a bigger tile.
+ */
+export const BASE_AREA_SHARE_OF_LARGEST_TILE = 0.125;
+
+/**
  * Each instrument's area weight: `areaWeightForMarketCap` of its USD market cap, or the board's
- * median weight when the cap is unknown (ETFs, data gaps). The median keeps the user's choice
- * visible instead of hiding the tile or shrinking it to nothing; the tooltip then says the size
- * is estimated (ADR 0008). When no market cap on the board is known, every tile gets the same
- * weight.
+ * median weight when the cap is unknown (ETFs, data gaps), plus a base share of the largest
+ * weight ({@link BASE_AREA_SHARE_OF_LARGEST_TILE}) so no tile becomes a sliver. The median keeps
+ * the user's choice visible instead of hiding the tile or shrinking it to nothing; the tooltip
+ * then says the size is estimated (ADR 0008). When no market cap on the board is known, every
+ * tile gets the same weight.
  */
 export function resolveTileAreaWeights(
 	instruments: readonly TreemapInstrument[]
@@ -73,12 +83,17 @@ export function resolveTileAreaWeights(
 		.filter(isKnownMarketCap)
 		.map(areaWeightForMarketCap);
 	const fallbackWeight = knownAreaWeights.length > 0 ? medianOf(knownAreaWeights) : 1;
+	const baseWeight =
+		BASE_AREA_SHARE_OF_LARGEST_TILE * Math.max(fallbackWeight, ...knownAreaWeights);
 	return new Map(
 		instruments.map((instrument) => [
 			instrument.instrument_id,
 			isKnownMarketCap(instrument.market_cap_usd)
-				? { areaWeight: areaWeightForMarketCap(instrument.market_cap_usd), sizeEstimated: false }
-				: { areaWeight: fallbackWeight, sizeEstimated: true }
+				? {
+						areaWeight: baseWeight + areaWeightForMarketCap(instrument.market_cap_usd),
+						sizeEstimated: false
+					}
+				: { areaWeight: baseWeight + fallbackWeight, sizeEstimated: true }
 		])
 	);
 }

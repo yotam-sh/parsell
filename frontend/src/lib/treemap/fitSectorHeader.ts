@@ -36,6 +36,11 @@ export interface SectorHeaderFit {
 	/** The name to write: the full name, or the longest short form that fits. */
 	label: string;
 	showChange: boolean;
+	/**
+	 * No form of the name fits at the header's size: write it a step smaller (12 px) rather
+	 * than cut it with an ellipsis ("Industri..."); the ellipsis stays only as a backstop.
+	 */
+	compact: boolean;
 }
 
 /**
@@ -53,7 +58,12 @@ export function fitSectorHeader(inputs: SectorHeaderInputs): SectorHeaderFit {
 	const candidates = [inputs.name, ...(SHORT_SECTOR_NAMES[inputs.name] ?? [])];
 
 	const withChange = candidates.find((name) => nameWidth(name) + changeWidth <= available);
-	if (withChange) return { label: withChange, showChange: hasChange };
+	if (withChange) return { label: withChange, showChange: hasChange, compact: false };
 	const alone = candidates.find((name) => nameWidth(name) <= available);
-	return { label: alone ?? candidates[candidates.length - 1] ?? inputs.name, showChange: false };
+	if (alone) return { label: alone, showChange: false, compact: false };
+	return {
+		label: candidates[candidates.length - 1] ?? inputs.name,
+		showChange: false,
+		compact: true
+	};
 }
